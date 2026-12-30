@@ -1,0 +1,155 @@
+package io.github.rahulduhan.torrentsearch
+
+import java.io.*
+import java.awt.image.BufferedImage
+import javax.imageio.ImageIO
+import java.nio.file.Files
+
+fun makeIcon(dir: File) {
+    val src = ImageIO.read(File(dir, "icon.png"))
+    val data = ByteArrayOutputStream()
+    val blocks = DataOutputStream(data)
+    for ((key, n) in mapOf("icp4" to 16, "icp5" to 32, "icp6" to 64, "ic07" to 128, "ic08" to 256, "ic09" to 512, "ic10" to 1024)) {
+        val out = BufferedImage(n, n, BufferedImage.TYPE_INT_ARGB)
+        val g = out.createGraphics()
+        g.drawImage(src.getScaledInstance(n, n, 4), 0, 0, null)
+        g.dispose()
+        val png = ByteArrayOutputStream()
+        ImageIO.write(out, "png", png)
+        blocks.writeBytes(key)
+        blocks.writeInt(png.size()+8)
+        png.writeTo(blocks)
+    }
+    DataOutputStream(File(dir, "App.icns").outputStream()).use { it.writeBytes("icns"); it.writeInt(data.size()+8); data.writeTo(it) }
+}
+val hash1 = "a".repeat(40)
+
+fun sample() = archive("""{"response":{"docs":[{"title":"Linux ISO","identifier":"linux","btih":"$hash1","mediatype":"software","item_size":1073741824}]}}""").single()
+
+fun tests() {
+    val h = sample()
+    check(h.cat == "Apps" && h.size() == "1.0 GiB" && h.magnet().endsWith("Linux%20ISO"))
+    check(!h.copy(hash = "bad").valid() && !h.copy(page = "file:///tmp").valid())
+    val b = bay("""[{"name":"Test","info_hash":"$hash1","category":"501","id":"1","seeders":"23","added":"1700000000"}]""").single()
+    check(b.seeds == 23 && !b.allowed(true) && b.allowed(false))
+    val n = nyaa("""<table class="torrent-list"><tbody><tr><td><a href="/?c=1_2">Anime</a></td><td><a href="/view/12">Demo</a></td><td><a href="/download/12.torrent">file</a><a href="magnet:?xt=urn:btih:$hash1">magnet</a></td><td>2.5 MiB</td><td>2026-01-01</td><td>17</td><td>3</td></tr></tbody></table>""").single()
+    check(n.file == "https://nyaa.si/download/12.torrent" && n.seeds == 17 && n.size() == "2.5 MiB" && n.cat == "Anime")
+    val f = Files.createTempFile("test", ".json").toFile()
+    try { writeJson(f, listOf(n)); check(readHits(f) == listOf(n)) } finally { f.delete() }
+    println("Passed provider, size, filtering, magnet and bookmark checks")
+}
+
+fun extraTests() {
+    val old = Files.createTempFile("old-settings", ".json").toFile()
+    try {
+        old.writeText("""{"enabled":["Internet Archive","Nyaa"],"recent":["Test"]}""")
+        val upgraded = loadState(old)
+        check("1337x" in upgraded.enabled && upgraded.recent.single() == "Test" && upgraded.google)
+    } finally { old.delete() }
+    revisionTests()
+    check(parseSuggestions("""["ub",["ubuntu","ubuntu linux"]]""").first() == "ubuntu")
+    check(csv("""{"torrents":[{"name":"Test","infohash":"$hash1"}]}""").size == 1)
+    check(knaben("""{"hits":[{"title":"Test","magnetUrl":"magnet:?xt=urn:btih:$hash1"}]}""").size == 1)
+    check(yts("""{"data":{"movies":[{"title_long":"Test","url":"https://yts.bz/","torrents":[{"hash":"$hash1"}]}]}}""").size == 1)
+    check(academic("<rss><item><title>Sample Data</title><infohash>$hash1</infohash></item></rss>", "data").size == 1)
+    check(releases("""<div class="home_list_entry"><div class="link"><a href="/view">A</a></div><a href="magnet:?xt=urn:btih:$hash1"></a></div>""", true).size == 1)
+    check(releases("""<table><tr><td><a class="epinfo" href="/view">B</a><a href="magnet:?xt=urn:btih:$hash1"></a></td></tr></table>""", false).size == 1)
+    for (name in mirrors.keys) {
+        val item = mirrorRows(name, """<table><tr><td><a href="/torrent/1/">Test</a></td></tr></table>""").single()
+        check(item.page == base(name)+"torrent/1/" && item.hash.isEmpty())
+    }
+    check(infoHash("d4:infod4:name1:xee".toByteArray()) == expectedHash())
+    check(runCatching { infoHash("<html>".toByteArray()) }.isFailure)
+    check(sample().copy(file = "").downloadUrl().endsWith(hash1.uppercase()+".torrent"))
+    println("Passed extra adapters, mirror rows, autocomplete and torrent validation")
+}
+
+fun expectedHash() = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-1").digest("d4:name1:xe".toByteArray()))
+
+fun smokeTest(w: Window) {
+    fun layoutAll(c: java.awt.Container) { c.doLayout(); c.components.filterIsInstance<java.awt.Container>().forEach { layoutAll(it) } }
+    fun capture(name: String) {
+        val image = BufferedImage(w.width, w.height, BufferedImage.TYPE_INT_RGB)
+        layoutAll(w)
+        layoutAll(w)
+        w.printAll(image.graphics)
+        ImageIO.write(image, "png", File("$name.png"))
+    }
+    capture("home")
+    w.query.text = "ubu"
+    w.suggestions.display(listOf("ubuntu", "ubuntu download", "ubuntu desktop", "ubuntu server", "ubuntu linux"))
+    check(w.suggestions.components.all { it.font == w.query.font })
+    capture("autocomplete")
+    val option = w.suggestions.getComponent(0)
+    val queryStart = javax.swing.SwingUtilities.convertPoint(w.query, 0, 0, w)
+    val suggestionStart = javax.swing.SwingUtilities.convertPoint(option, 14+16+15, 0, w)
+    check(queryStart.x == suggestionStart.x && queryStart.y<suggestionStart.y)
+    w.suggestions.hideList()
+    w.pending = 1
+    w.query.text = "fresh"
+    check(w.go.toolTipText == "Search")
+    w.pending = 0
+    val h = sample()
+    w.term = "Linux"
+    w.query.text = "Linux"
+    w.reports["Internet Archive"] = "1 result"
+    w.reports["Knaben"] = "1 result"
+    w.found.addAll(listOf(h, h.copy(title = "Ubuntu Desktop 24.04 LTS • AMD64", hash = "b".repeat(40), source = "Knaben", seeds = 37, peers = 4, day = "2026-05-21")))
+    w.refresh()
+    check(w.visibleHits.first().seeds == 37)
+    w.seeded = true
+    w.refresh()
+    check(w.visibleHits.size == 1)
+    w.seeded = false
+    w.toggle(h)
+    w.sorts.getValue(SortBy.PEERS).doClick()
+    capture("results")
+    w.switch("Bookmarks")
+    check(w.visibleHits == listOf(h))
+    check(gson.fromJson(w.file.readText(), State::class.java).saved == listOf(h))
+    check(w.menus().menuCount == 4)
+    applyTheme(false)
+    val light = Window(w.file)
+    light.switch("Bookmarks")
+    check(light.visibleHits.single().hash == h.hash)
+    val lightImage = BufferedImage(light.width, light.height, BufferedImage.TYPE_INT_RGB)
+    layoutAll(light)
+    layoutAll(light)
+    light.printAll(lightImage.graphics)
+    ImageIO.write(lightImage, "png", File("light.png"))
+    w.file.delete()
+    w.file.parentFile.delete()
+    println("Layout, sorting, filtering, persistence, menus and navigation passed")
+    kotlin.system.exitProcess(0)
+}
+
+fun revisionTests() {
+    val h = sample()
+    check(java.net.URI(h.magnet()).scheme == "magnet")
+    val a = h.copy(peers = 25, day = "2025-09-12")
+    val b = h.copy(peers = 0, day = "2026-01-02")
+    val data = listOf(h, b, a)
+    check(sortedHits(data, SortBy.PEERS, true) == listOf(a, b, h))
+    check(sortedHits(data, SortBy.PEERS, false) == listOf(b, a, h))
+    check(sortedHits(data, SortBy.UPLOAD, true) == listOf(b, a, h))
+    check(sortedHits(data, SortBy.UPLOAD, false) == listOf(a, b, h))
+    val link = "magnet:?xt=urn:btih:$hash1"
+    val magnet = "<a href='$link'>m</a>"
+    val title = "<a href='/view'>Test</a>"
+    fun table(id: String, row: String) = "<table $id><tbody><tr>$row</tr></tbody></table>"
+    val rows = mapOf(
+        "LinuxTracker" to table("class='torrent-table'", "<td><a class='torrent-name' href='/torrents/$hash1/'>Test</a></td><td></td><td>Jan 2, 2026</td><td>1 GiB</td><td class='seeds'>3</td><td class='leeches'>2</td>"),
+        "Tokyo Toshokan" to table("class='listing'", "<td class='desc-top'>$magnet$title</td></tr><tr><td class='desc-bot'>1 GiB | 2026-01-02</td>"),
+        "DMHY" to table("id='topic_list'", "<td>2026/01/02</td><td></td><td class='title'>$title</td><td>$magnet</td><td>1GB</td>"),
+        "Mikan" to "<table><tr class='js-search-results-row'><td></td><td>$title<a data-clipboard-text='$link'></a></td><td>1GB</td><td>2026/01/02</td></tr></table>",
+        "Rutor" to "<div id='index'>"+table("", "<td>02-Янв-26</td><td>$title$magnet$title</td><td>1 GB</td><td></td>")+"</div>",
+        "BitSearch" to "<div class='space-y-4'><div><div><h3>$title</h3>$magnet<span data-swarm-field='leechers'>7</span></div></div></div>"
+    )
+    for ((name, html) in rows) {
+        val hit = parseListings(name, html, "https://example.test/").single()
+        check(hit.hash == hash1)
+        if (name != "BitSearch") check(hit.day == "2026-01-02") { name+" "+hit.day }
+    }
+    check(subsPlease("""{"Demo":{"downloads":[{"magnet":"$link","res":"720"}]}}""").single().hash == hash1)
+    println("Passed seven source fixtures, default routing and both directions of both sorts")
+}

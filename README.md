@@ -1,2 +1,116 @@
+<div align="center">
+
+<img src="icon.png" alt="" width="86">
+
 # TorrentSearch
-Cross-platform torrent search application built with Kotlin. Supports Android, macOS, Windows and Linux with 24 search providers, autocomplete, bookmarks and light/dark themes.
+
+Search across torrent indexes, compare releases and open a magnet in your preferred client.
+
+**Kotlin · macOS · Windows · Linux · Android**
+
+[Get started](#get-started) · [Build from source](#build-from-source) · [How it works](docs/ARCHITECTURE.md) · [Release notes](CHANGELOG.md)
+
+</div>
+
+![Dark desktop search showing separate Magnet and Torrent actions](docs/results.png)
+
+*Desktop preview with sample results. Provider counts and availability vary.*
+
+## Get started
+
+Choose a build from the repository’s **Releases** section. The [release checklist](docs/RELEASING.md) explains how maintainers prepare each package.
+
+| Platform | Package | Launch |
+| --- | --- | --- |
+| macOS on Apple silicon | Mac arm64 ZIP with bundled runtime | Extract the ZIP and open TorrentSearch.app. The local build also includes Start.command. |
+| Windows | Portable desktop ZIP | Extract the entire folder and run the TorrentSearch.bat file inside bin. |
+| Linux | Portable desktop ZIP | Extract the folder and run `sh bin/TorrentSearch` from inside it. Install xdg-utils for external links. |
+| Android 10 or later | Signed APK | Install the APK and open TorrentSearch. A debug APK is intended for testing. |
+
+The portable ZIP needs Java 17 or newer with desktop support. Keep the **bin** and **lib** directories together. Native app images built by GitHub Actions bundle a runtime. Local Mac builds are unsigned and unnotarized.
+
+### Your first search
+
+1. Enter a title such as **Ubuntu**. Press Return or select a suggestion.
+2. Choose **Peers** or **Upload date** to sort. Choose the same option again to reverse the order. Missing values stay at the bottom.
+3. Select **Magnet** to open the link in the system’s default torrent client, or **Torrent** to save the metadata file to Downloads.
+4. Save results for later using the bookmark icon on desktop or **Save** on Android.
+
+TorrentSearch finds and verifies torrent metadata. Your torrent client handles the transfer of the underlying files. Use it only for material you have permission to access and share.
+
+## Explore the app
+
+| Search suggestions | Light appearance |
+| --- | --- |
+| ![Suggestions aligned with the search field](docs/autocomplete.png) | ![Bookmarks in the light desktop theme](docs/light.png) |
+
+- **Search** combines one page from each enabled source. The app includes 24 adapters, including mirrors. It enables 21 on a fresh installation. If one site fails, other results can still appear.
+- **Latest and Top** use five sources with browse support. Choose a category or enable **Seeded only** to narrow the list. A missing seed count is excluded by this filter.
+- **Settings** lets you switch between light and dark mode. The choice persists across launches. Android uses Jetpack Compose with Material 3, expressive shapes and spring motion. macOS uses a custom glass effect drawn in Kotlin. Windows uses restrained surfaces and Segoe UI. Linux uses the system’s logical sans-serif font.
+- **Providers** shows individual results and errors. On Android, find this list inside Settings. Safe mode hides known adult labels and disables both Pirate Bay entries. Unlabelled content can still appear.
+- **Bookmarks** stay on your device. The desktop File menu can export and import JSON. Android stores its own bookmarks locally.
+
+### Desktop shortcuts
+
+| Action | macOS | Windows and Linux |
+| --- | --- | --- |
+| Focus search | ⌘ F | Ctrl F |
+| Start a new search | ⌘ N | Ctrl N |
+| Search, Latest, Top or Bookmarks | ⌘ 1–4 | Ctrl 1–4 |
+| Provider status | ⌘ P | Ctrl P |
+| Search history | ⌘ Y | Ctrl Y |
+| Settings | ⌘ , | Ctrl , |
+
+Use the arrow keys to move through suggestions, Return to select and Escape to dismiss.
+
+## Privacy and network requests
+
+**Google suggestions are enabled by default.** After two characters and a short pause, the app sends partial text to Google’s unofficial suggestions endpoint. Switch this off in Settings to use only matching local history. Submitted searches go to the providers you enable. Academic Torrents uses a locally cached catalogue when enabled.
+
+Some sites require a second request for a magnet. If a result has no direct torrent URL, the Torrent action requests the info hash from iTorrents. A missing or mismatched file is rejected. A matching hash identifies the metadata and says nothing about the safety of its contents.
+
+The app keeps up to 20 recent searches, bookmarks and preferences in local storage. Use **History → Clear history** on desktop or **Settings → Clear search history** on Android. There is no account, analytics service or hosted search backend.
+
+## Build from source
+
+Use JDK 21 and the included Gradle wrapper. The first build downloads dependencies from the configured repositories. On Windows use `gradlew.bat` in place of `./gradlew`.
+
+### Desktop
+
+The desktop-only flag lets you build without installing the Android SDK.
+
+```sh
+./gradlew -PdesktopOnly :desktop:check :desktop:installDist
+./gradlew -PdesktopOnly :desktop:run
+```
+
+The runnable folder is `desktop/build/install/TorrentSearch`. The checks run offline fixtures and render both themes in `desktop/build/preview`. Run `./gradlew -PdesktopOnly :desktop:distZip` to create a portable archive.
+
+### Android
+
+Install Android SDK Platform 37.0 and Build Tools 36.0.0. Set ANDROID_HOME or configure the SDK location in Android Studio.
+
+```sh
+./gradlew -PandroidOnly :android:assembleDebug
+```
+
+Find the test build at `android/build/outputs/apk/debug/android-debug.apk`. For distribution, run the release checks and sign the release APK with your own key. See [Releasing](docs/RELEASING.md).
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| A provider returns no matches | Check its report, remove category filters or disable Seeded only. A site may have changed its layout or require JavaScript. |
+| A magnet does nothing | Set a default handler for the magnet protocol in your operating system. On Linux, check that xdg-open is installed. |
+| A torrent file is unavailable | Try Magnet or open the original source page. Some files are absent from the cache. |
+| A result has several versions | Open the source page to choose a specific variant. For some mirrors, the app can resolve only the first magnet on a detail page. |
+
+## Contributing
+
+Start with the [code walkthrough](docs/ARCHITECTURE.md). Include a small offline fixture with parser changes. For UI changes, check both themes and narrow windows. Please omit private search history, credentials and personal links from bug reports.
+
+## Credits and license
+
+This app was created using **vibe coding via ChatGPT**. Rahul Duhan directed the product design, reviewed the interface and guided the iterations.
+
+This is an independent adaptation of [Prajwal Chapagain’s TorrentSearch](https://github.com/prajwalch/TorrentSearch). The original icon and provider work are credited under the [MIT license](LICENSE). See [NOTICE](NOTICE) for third-party acknowledgements.

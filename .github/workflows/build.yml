@@ -1,0 +1,72 @@
+name: Build and check
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run Kotlin checks and prepare desktop files
+        shell: bash
+        run: bash gradlew -PdesktopOnly :desktop:check :desktop:installDist
+      - name: Bundle a runtime for this OS
+        shell: bash
+        run: |
+          set -eu
+          opts=()
+          case "$RUNNER_OS" in
+            macOS) opts=(--icon docs/App.icns --mac-package-identifier io.github.rahulduhan.torrentsearch --java-options -Dapple.laf.useScreenMenuBar=true) ;;
+            Linux) opts=(--icon icon.png) ;;
+          esac
+          jpackage --type app-image --name TorrentSearch --app-version 1.0.0 \
+            --input desktop/build/install/TorrentSearch/lib --dest dist \
+            --main-jar TorrentSearch.jar --main-class io.github.rahulduhan.torrentsearch.MainKt \
+            --add-modules java.desktop,java.logging,java.sql,jdk.crypto.ec,jdk.unsupported,java.xml,java.naming,jdk.charsets \
+            "${opts[@]}"
+          cp README.md NOTICE LICENSE Apache-2.0.txt dist/
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            (cd dist && 7z a ../TorrentSearch-Windows.zip .)
+          else
+            tar -czf "TorrentSearch-$RUNNER_OS.tar.gz" -C dist .
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TorrentSearch-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            TorrentSearch-*.zip
+            TorrentSearch-*.tar.gz
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+      - name: Assemble test and unsigned release APKs
+        run: bash gradlew -PandroidOnly :android:assembleDebug :android:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TorrentSearch-Android
+          path: android/build/outputs/apk/*/*.apk
+          if-no-files-found: error

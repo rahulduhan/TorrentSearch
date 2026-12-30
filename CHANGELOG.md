@@ -1,0 +1,18 @@
+# Changelog
+
+## 1.0.0 — First public release
+
+The first public version brings the desktop prototype and a new Android client into one Kotlin project. Earlier 2.x labels referred to private Mac previews. The public release sequence starts at 1.0.0.
+
+- Search 24 provider adapters with per-source controls, error reports and duplicate filtering.
+- Browse Latest and Top, sort by peer count or upload date and save bookmarks.
+- Open magnets with the system client or save verified torrent metadata.
+- Switch between dark and light themes. Control autocomplete and local search history.
+- Build desktop packages and Android APKs from a shared Gradle project.
+
+### Known limitations
+
+- Availability depends on third-party sites. Some providers publish incomplete counts or change their layouts.
+- The app reads one page per provider. Some mirror detail pages expose multiple magnets.
+- Bookmark JSON import and export are desktop features. There is no cross-device sync.
+- The macOS glass styling is custom Swing rendering. System dialogs and window decorations may use the operating system’s selected appearance.
