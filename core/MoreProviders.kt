@@ -10,28 +10,18 @@ import java.util.Locale
 
 val newSources = listOf("BitSearch", "LinuxTracker", "Rutor", "Tokyo Toshokan", "DMHY", "Mikan", "SubsPlease")
 
-fun searchNew(source: String, query: String, mode: String, category: String): List<Hit> {
-    val url = listingUrl(source, query, mode, category)
+fun searchNew(source: String, query: String, category: String): List<Hit> {
+    val url = listingUrl(source, query, category)
     val body = fetch(url)
     return if (source == "SubsPlease") subsPlease(body) else {
-        val fallback = if (source == "Rutor" && mode != "Top" && categoryId(source, category) != null) category else null
+        val fallback = if (source == "Rutor" && categoryId(source, category) != null) category else null
         parseListings(source, body, url, fallback)
     }
 }
 
-fun listingUrl(source: String, query: String, mode: String, category: String): String {
+fun listingUrl(source: String, query: String, category: String): String {
     val id = categoryId(source, category)
     val code = id ?: "0"
-    if (mode != "Search") return when (source) {
-        "BitSearch" -> (if (mode == "Top") "https://bitsearch.to/trending" else "https://bitsearch.to/latest") +
-            (id?.let { "?category=$it" } ?: "")
-        "LinuxTracker" -> "https://linuxtracker.org/torrents/"
-        "Rutor" -> if (mode == "Top") "https://rutor.info/top" else "https://rutor.info/browse/0/$code/0/0"
-        "Tokyo Toshokan" -> "https://tokyotosho.info/index.php" + (id?.let { "?cat=$it" } ?: "")
-        "DMHY" -> "https://share.dmhy.org/topics/list/sort_id/$code"
-        "SubsPlease" -> "https://subsplease.org/api/?f=latest&tz=UTC"
-        else -> error("Browse unavailable")
-    }
     val q = enc(query)
     return when (source) {
         "BitSearch" -> "https://bitsearch.to/search?q=$q&page=1&sortBy=seeders" + (id?.let { "&category=$it" } ?: "")

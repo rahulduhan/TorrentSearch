@@ -129,7 +129,6 @@ private fun LibraryScreen(model: SearchModel) {
                     Button(onClick = { focus.clearFocus(); preferences = false }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
                 } else {
                     if (!typing) Filters(model)
-                    if (model.section == "Search") SearchPanel(model)
                     if (!typing) {
                         Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                             (modes + "Settings").forEach { page ->
@@ -162,16 +161,24 @@ private fun LibraryScreen(model: SearchModel) {
                 return@Column
             }
             if (home) {
-                Home(model)
+                if (!typing && model.suggestions.isEmpty()) {
+                    // Offset the taller bottom bar so the field sits on the screen midpoint.
+                    Spacer(Modifier.height((padding.calculateBottomPadding() - padding.calculateTopPadding())
+                        .coerceIn(0.dp, 112.dp)))
+                }
+                Home(model, typing)
                 return@Column
+            }
+            if (model.section == "Search") {
+                Box(Modifier.padding(vertical = 8.dp).heightIn(max = 212.dp)) { SearchPanel(model) }
             }
             if (model.pending > 0) LinearProgressIndicator(Modifier.fillMaxWidth())
             LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(vertical = 10.dp)) {
-                item {
+                if (model.section != "Search") item {
                     // The heading scrolls away, letting the first card start within reach.
                     Box(Modifier.fillParentMaxHeight(0.23f), contentAlignment = Alignment.BottomStart) {
-                        Text(if (model.section == "Search") model.submitted else model.section,
+                        Text(model.section,
                             style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -193,29 +200,33 @@ private fun LibraryScreen(model: SearchModel) {
 }
 
 @Composable
-private fun Home(model: SearchModel) {
-    val recent = model.settings.recentSuggestions()
+private fun Home(model: SearchModel, typing: Boolean) {
     val focus = LocalFocusManager.current
+    val recent = model.settings.recentSuggestions()
+    val compact = typing || model.suggestions.isNotEmpty()
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val available = maxHeight
-            if (available >= 140.dp) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(painterResource(R.drawable.icon), contentDescription = null,
-                    modifier = Modifier.size((available * 0.44f).coerceAtMost(144.dp)))
+        // Balance the space around the field. Collapse the branding before shrinking the field.
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+            val room = maxHeight
+            if (room >= 96.dp) Column(
+                Modifier.padding(bottom = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                if (room >= 170.dp) Image(painterResource(R.drawable.icon), contentDescription = null,
+                    modifier = Modifier.size((room * 0.42f).coerceAtMost(120.dp)))
                 Text("TorrentSearch", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                if (available > 175.dp) Text(if (model.indexer != null) "Torznab connected"
-                    else "${model.settings.activeSources("Search").size} providers enabled",
+                if (room >= 126.dp) Text(if (model.indexer != null) "Torznab connected"
+                    else "${model.settings.activeSources().size} providers enabled",
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        if (model.suggestions.isEmpty() && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
-            Text(if (recent.isEmpty()) "Try a search" else "Recent searches", modifier = Modifier.align(Alignment.Start),
-                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+        Box(Modifier.widthIn(max = 520.dp)) { SearchPanel(model) }
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            if (!compact) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                recent.ifEmpty { listOf("Ubuntu", "Debian", "Blender") }.take(5).forEach { text ->
-                    FilledTonalButton(onClick = { focus.clearFocus(); model.submit(text) }) {
-                        Text(text, Modifier.widthIn(max = 180.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                recent.ifEmpty { listOf("Ubuntu", "Debian", "Blender") }.take(3).forEach { text ->
+                    TextButton(onClick = { focus.clearFocus(); model.submit(text) }) {
+                        Text(text, Modifier.widthIn(max = 160.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -234,16 +245,6 @@ private fun SearchPanel(model: SearchModel) {
     val stop = model.pending > 0 && model.query.trim() == model.submitted
     Surface(shape = if (model.suggestions.isEmpty()) RoundedCornerShape(32.dp) else RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column {
-            if (model.suggestions.isNotEmpty()) {
-                Column(Modifier.weight(1f, fill = false).heightIn(max = 144.dp)
-                    .verticalScroll(rememberScrollState())) {
-                    model.suggestions.forEach { text ->
-                        Text(text, Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { submit(text) }
-                            .padding(start = 48.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-                            style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
             TextField(
                 value = model.query, onValueChange = model::type,
                 modifier = Modifier.fillMaxWidth().focusRequester(requester), singleLine = true,
@@ -254,7 +255,7 @@ private fun SearchPanel(model: SearchModel) {
                         modifier = Modifier.semantics { contentDescription = "Clear search" }) { Glyph("Clear") }
                 },
                 trailingIcon = {
-                    FilledTonalButton(onClick = { if (stop) model.stop() else submit(model.query) },
+                    Button(onClick = { if (stop) model.stop() else submit(model.query) },
                         modifier = Modifier.padding(end = 8.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
                         Text(if (stop) "Stop" else "Go")
                     }
@@ -266,35 +267,25 @@ private fun SearchPanel(model: SearchModel) {
                     focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent
                 )
             )
+            if (model.suggestions.isNotEmpty()) {
+                Column(Modifier.weight(1f, fill = false).heightIn(max = 144.dp)
+                    .verticalScroll(rememberScrollState())) {
+                    model.suggestions.forEach { text ->
+                        Text(text, Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { submit(text) }
+                            .padding(start = 48.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+                            style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun Filters(model: SearchModel) {
-    var menu by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
         ResultFilterChip(model)
-        Box {
-            FilterChip(shape = RoundedCornerShape(24.dp), selected = model.category != categories.first(), onClick = { menu = true },
-                label = { Text(model.category + " ▾") })
-            if (menu) ChoiceSheet("Category", { menu = false }) {
-                categories.filter { !model.settings.safe || it != "Adult" }.forEach { category ->
-                    DropdownMenuItem(text = { Text(category) }, onClick = {
-                        menu = false
-                        model.category = category
-                        model.runSearch()
-                    })
-                }
-            }
-        }
-        SortBy.entries.forEach { key ->
-            val selected = model.sort == key
-            FilterChip(selected, shape = selectionShape(selected), onClick = {
-                model.changeSort(key)
-            }, label = { Text(key.caption + if (!selected) "" else if (model.descending) " ↓" else " ↑") })
-        }
-        FilterChip(model.seeded, shape = RoundedCornerShape(24.dp), onClick = { model.seeded = !model.seeded }, label = { Text("Seeded only") })
+        SortMenu(model)
     }
 }
 
@@ -479,18 +470,6 @@ private fun Glyph(name: String, side: Int = 24) {
                 line(3,17,6,17)
                 line(12,17,21,17)
                 drawCircle(ink, 3 * unit, point(9,17), style = Stroke(2 * unit))
-            }
-            "Latest" -> {
-                drawCircle(ink, 9 * unit, style = Stroke(2 * unit))
-                line(12,6,12,12)
-                line(12,12,16,15)
-            }
-            "Top" -> {
-                line(3,17,9,11)
-                line(9,11,13,15)
-                line(13,15,21,6)
-                line(15,6,21,6)
-                line(21,6,21,12)
             }
             else -> {
                 line(5,21,5,3)

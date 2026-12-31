@@ -8,9 +8,9 @@ enum class SortBy(val caption: String) {
 }
 
 fun sortedHits(hits: List<Hit>, by: SortBy?, descending: Boolean): List<Hit> {
-    if (by == null) return hits.sortedByDescending { it.seeds }
-
     fun key(hit: Hit): Long? = when (by) {
+        // Existing preferences use null for the default seeder order.
+        null -> hit.seeds.takeIf { it >= 0 }?.toLong()
         SortBy.PEERS -> hit.peers.takeIf { it >= 0 }?.toLong()
         SortBy.UPLOAD -> runCatching { LocalDate.parse(hit.day).toEpochDay() }.getOrNull()
     }

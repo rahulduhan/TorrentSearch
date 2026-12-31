@@ -32,7 +32,7 @@ The portable ZIP needs Java 17 or newer with desktop support. Keep the **bin** a
 ### Your first search
 
 1. Enter a title such as **Ubuntu**. Press Return or select a suggestion.
-2. Choose **Peers** or **Upload date** to sort. Choose the same option again to reverse the order. Missing values stay at the bottom.
+2. On Android, tap **Sort**, choose **Seeders**, **Upload date** or **Peers**, select a direction and tap **Apply**. On desktop, select **Peers** or **Upload date** twice to reverse the order. Missing values stay at the bottom.
 3. Select **Magnet** to open the link in the system’s default torrent client, or **Torrent** to save the metadata file to Downloads.
 4. Save results for later using the bookmark icon on desktop or **Save** on Android.
 
@@ -45,11 +45,11 @@ TorrentSearch finds and verifies torrent metadata. Your torrent client handles t
 | ![Suggestions aligned with the search field](docs/autocomplete.png) | ![Bookmarks in the light desktop theme](docs/light.png) |
 
 - **Search** combines one page from each enabled source. The app includes 25 adapters, including mirrors. BangumiMoe is opt-in. It enables 21 on a fresh installation. If one site fails, other results can still appear.
-- **Latest and Top** support up to 12 and 10 sources respectively. Some sources supply recent listings for both views, which Top ranks by seed count. Choose a category or enable **Seeded only** to narrow the list. A missing seed count is excluded by this filter.
+- **Categories** let you narrow a search. Choose a category or enable **Seeded only** to narrow the list. A missing seed count is excluded by this filter.
 - **Settings** lets you switch between light and dark mode. The choice persists across launches. Android uses Jetpack Compose with Material 3, expressive shapes and spring motion. macOS uses a custom glass effect drawn in Kotlin. Windows uses restrained surfaces and Segoe UI. Linux uses the system’s logical sans-serif font.
 - **Providers** shows individual results and errors. On Android, find this list inside Settings. Safe mode hides known adult labels and disables both Pirate Bay entries. Unlabelled content can still appear.
 - **Bookmarks** stay on your device. Use **File** on desktop or **Settings → Library** on Android to transfer JSON between devices. Imports merge with existing bookmarks and skip duplicates.
-- **Filter results** from the desktop category menu or the Android **Filters** chip. Limit results to specific providers or a calendar period, hide items viewed in this search, or match every search word. For example, `Cafe S02E01` matches `Café.2x01`. Browse and Bookmarks also support filtering by title.
+- **Filter results** from the desktop category menu or the Android **Filters** chip. Limit results to specific providers or a calendar period, hide items viewed in this search, or match every search word. For example, `Cafe S02E01` matches `Café.2x01`. Bookmarks also support filtering by title.
 - **Details** opens when you select a result title. Android can copy or share the source URL or magnet from this panel. Descriptions appear when supplied by the index.
 
 ### Search controls
@@ -76,7 +76,7 @@ Select a title to inspect the file size, swarm counts and info hash. **Load desc
 | --- | --- | --- |
 | Focus search | ⌘ F | Ctrl F |
 | Start a new search | ⌘ N | Ctrl N |
-| Search, Latest, Top or Bookmarks | ⌘ 1–4 | Ctrl 1–4 |
+| Search or Bookmarks | ⌘ 1–2 | Ctrl 1–2 |
 | Provider status | ⌘ P | Ctrl P |
 | Search history | ⌘ Y | Ctrl Y |
 | Settings | ⌘ , | Ctrl , |

@@ -3,15 +3,12 @@ package io.github.rahulduhan.torrentsearch
 import com.google.gson.JsonParser
 import java.io.File
 
-val browse = setOf("Nyaa", "The Pirate Bay", "Internet Archive", "Knaben", "YTS",
-    "LinuxTracker", "BitSearch", "Rutor", "Tokyo Toshokan", "DMHY")
-val latestOnly = setOf("SubsPlease", "BangumiMoe")
 val blocked = setOf("The Pirate Bay", "Pirate Bay · Ninja")
-val modes = listOf("Search", "Latest", "Top", "Bookmarks")
+val modes = listOf("Search", "Bookmarks")
 lateinit var cacheDirectory: File
 
-fun State.activeSources(section: String) = sources.filter { name ->
-    name in enabled && !(safe && name in blocked) && (section == "Search" || name in browse || (section == "Latest" && name in latestOnly))
+fun State.activeSources() = sources.filter { name ->
+    name in enabled && !(safe && name in blocked)
 }
 
 fun parseSuggestions(json: String) = JsonParser.parseString(json).asJsonArray[1].asJsonArray
@@ -34,7 +31,11 @@ fun prepareResults(
         matches.maxBy { hit ->
             val peers = if (hit.peers >= 0) 1 else 0
             val date = if (hit.day.isNotEmpty()) 1 else 0
-            if (order == SortBy.UPLOAD) 2 * date + peers else 2 * peers + date
+            when (order) {
+                null -> (if (hit.seeds >= 0) 4 else 0) + 2 * peers + date
+                SortBy.UPLOAD -> 2 * date + peers
+                SortBy.PEERS -> 2 * peers + date
+            }
         }
     }
     return sortedHits(unique, order, descending).let { if (limit > 0) it.take(limit) else it }
@@ -54,7 +55,6 @@ fun State.initialFilters(mode: String) = ResultFilters(exact = mode == "Search" 
 fun State.initialSort(mode: String) = when (mode) {
     "Search" -> searchSort
     "Bookmarks" -> savedSort
-    "Latest" -> SortBy.UPLOAD
     else -> null
 }
 fun State.initialDirection(mode: String) = when (mode) {

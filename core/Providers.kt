@@ -92,37 +92,29 @@ fun nyaa(body: String): List<Hit> {
     }.filter { it.valid() }
 }
 
-fun search(source: String, q: String, mode: String, category: String, indexer: Indexer? = null): List<Hit> {
+fun search(source: String, q: String, category: String, indexer: Indexer? = null): List<Hit> {
+    require(q.isNotBlank())
     if (source == INDEXER) return requireNotNull(indexer).find(q, category)
-    val top = mode == "Top"
-    val latest = mode == "Latest"
     return when (source) {
         sources[0] -> {
             val media = mapOf("Books" to "texts", "Movies" to "movies", "Apps" to "software", "Music" to "audio")[category]
-            val term = "format:\"Archive BitTorrent\" AND btih:[* TO *]"+(if (q.isEmpty()) "" else " AND title:\""+q.replace('"', ' ')+"\"")+
+            val term = "format:\"Archive BitTorrent\" AND btih:[* TO *]"+" AND title:\""+q.replace('"', ' ')+"\""+
                 (media?.let { " AND mediatype:$it" } ?: "")
-            val sort = if (top)"downloads" else if (latest)"publicdate" else "score"
-            archive(fetch("https://archive.org/advancedsearch.php?q="+enc(term)+"&fl[]=title,item_size,publicdate,mediatype,identifier,btih,description&sort[]=$sort%20desc&rows=100&output=json"))
+            archive(fetch("https://archive.org/advancedsearch.php?q="+enc(term)+"&fl[]=title,item_size,publicdate,mediatype,identifier,btih,description&sort[]=score%20desc&rows=100&output=json"))
         }
         sources[1] -> {
             val code = mapOf("Anime" to "1_0", "Apps" to "6_0", "Games" to "6_2", "Music" to "2_0", "Books" to "3_0", "Series" to "4_0")[category] ?: "0_0"
-            nyaa(fetch("https://nyaa.si/?f=0&c=$code&q="+enc(q)+(if (top)"&s=seeders&o=desc" else "")))
+            nyaa(fetch("https://nyaa.si/?f=0&c=$code&q="+enc(q)))
         }
         sources[2] -> {
             val cat = mapOf("Movies" to 200, "Series" to 205, "Games" to 400, "Apps" to 300, "Music" to 101, "Adult" to 500, "Books" to 601)[category] ?: 0
-            val path = when {
-                top -> "precompiled/data_top100_48h"+(if (cat == 0)"" else "_$cat")+".json"
-                latest && cat == 0 -> "precompiled/data_top100_recent.json"
-                latest -> "q.php?q=category%3A$cat"
-                else -> "q.php?q="+enc(q)+"&cat=$cat"
-            }
+            val path = "q.php?q="+enc(q)+"&cat=$cat"
             bay(fetch("https://apibay.org/$path"))
         }
-        "BangumiMoe" -> bangumi(if (latest) fetch("https://bangumi.moe/api/torrent/latest")
-            else requestBytes("https://bangumi.moe/api/v2/torrent/search", 8_000_000,
+        "BangumiMoe" -> bangumi(requestBytes("https://bangumi.moe/api/v2/torrent/search", 8_000_000,
                 gson.toJson(mapOf("query" to q))).toString(Charsets.UTF_8))
-        in newSources -> searchNew(source, q, mode, category)
-        else -> if (source in mirrors) mirrorSearch(source, q) else additional(source, q, mode)
+        in newSources -> searchNew(source, q, category)
+        else -> if (source in mirrors) mirrorSearch(source, q) else additional(source, q)
     }
 }
 

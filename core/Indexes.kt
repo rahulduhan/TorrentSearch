@@ -97,19 +97,14 @@ fun academic(xml: String, q: String): List<Hit> {
     return body
 }
 
-fun additional(source: String, q: String, mode: String): List<Hit> {
+fun additional(source: String, q: String): List<Hit> {
     val term = enc(q)
-    val top = mode == "Top"
     return when (source) {
-        "Knaben" -> {
-            val path = if (q.isEmpty())"browse?s=100" else "search?q=$term&s=100"
-            knaben(fetch("https://api.knaben.org/v2/"+path+if (top)"&o=seeders" else ""))
-        }
-        "YTS" -> yts(fetch("https://movies-api.accel.li/api/v2/list_movies.json?limit=50"+
-            if (q.isNotEmpty())"&query_term=$term" else if (top)"&sort_by=seeds" else "&sort_by=date_added"))
+        "Knaben" -> knaben(fetch("https://api.knaben.org/v2/search?q=$term&s=100"))
+        "YTS" -> yts(fetch("https://movies-api.accel.li/api/v2/list_movies.json?limit=50&query_term=$term"))
         "Torrents CSV" -> csv(fetch("https://torrents-csv.com/service/search?q=$term"))
-        "AnimeTosho" -> releases(fetch("https://animetosho.org/"+if (q.isBlank())"" else "search?q=$term"), true)
-        "Academic Torrents" -> academic(if (q.isBlank()) fetch("https://academictorrents.com/rss.xml") else catalogue(), q)
+        "AnimeTosho" -> releases(fetch("https://animetosho.org/search?q=$term"), true)
+        "Academic Torrents" -> academic(catalogue(), q)
         "EZTV" -> releases(fetch("https://eztvx.to/search/$term"), false)
         else -> error("Unknown provider")
     }

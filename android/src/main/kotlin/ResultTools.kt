@@ -32,10 +32,24 @@ private fun Choice(text: String, checked: Boolean, onChange: (Boolean) -> Unit) 
 @Composable
 fun ResultFilterChip(model: SearchModel) {
     var open by remember { mutableStateOf(false) }
-    val active = model.refinements != ResultFilters()
+    val active = model.refinements != ResultFilters() || model.seeded || model.category != categories.first()
     FilterChip(active, shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), onClick = { open = true }, label = { Text(if (active) "Filtered" else "Filters") })
     if (!open) return
     var draft by remember { mutableStateOf(model.refinements) }
+    var category by remember { mutableStateOf(model.category) }
+    var seeded by remember { mutableStateOf(model.seeded) }
+    var choosingCategory by remember { mutableStateOf(false) }
+    if (choosingCategory) {
+        ChoiceSheet("Category", { choosingCategory = false }) {
+            categories.filter { !model.settings.safe || it != "Adult" }.forEach { name ->
+                DropdownMenuItem(text = { Text(name) }, onClick = {
+                    category = name
+                    choosingCategory = false
+                })
+            }
+        }
+        return
+    }
     var choosingDates by remember { mutableStateOf(false) }
     if (choosingDates) {
         // Material date picker values represent midnight UTC, independent of the device zone.
@@ -60,6 +74,8 @@ fun ResultFilterChip(model: SearchModel) {
         title = { Text("Filter results") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                TextButton(onClick = { choosingCategory = true }) { Text("$category ▾") }
+                Choice("Seeded only", seeded) { seeded = it }
                 if (model.section == "Search") {
                     Choice("Match all search words", draft.exact) { draft = draft.copy(exact = it) }
                 } else {
@@ -86,8 +102,20 @@ fun ResultFilterChip(model: SearchModel) {
                 }
             }
         },
-        confirmButton = { Button(onClick = { model.refinements = draft; open = false }) { Text("Apply") } },
-        dismissButton = { TextButton(onClick = { draft = ResultFilters() }) { Text("Reset") } }
+        confirmButton = { Button(onClick = {
+            model.refinements = draft
+            model.seeded = seeded
+            if (category != model.category) {
+                model.category = category
+                model.runSearch()
+            }
+            open = false
+        }) { Text("Apply") } },
+        dismissButton = { TextButton(onClick = {
+            draft = ResultFilters()
+            seeded = false
+            category = categories.first()
+        }) { Text("Reset") } }
     )
 }
 

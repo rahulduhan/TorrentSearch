@@ -36,7 +36,7 @@ fun LimitPicker(model: SearchModel) {
 fun ProviderControls(model: SearchModel) {
     val settings = model.settings
     val available = sources.filterNot { settings.safe && it in blocked }
-    Text("${settings.activeSources("Search").size} built-in providers enabled", style = MaterialTheme.typography.titleMedium)
+    Text("${settings.activeSources().size} built-in providers enabled", style = MaterialTheme.typography.titleMedium)
     Row {
         TextButton(onClick = { model.update(settings.copy(enabled = available)) }) { Text("All") }
         TextButton(onClick = { model.update(settings.copy(enabled = emptyList())) }) { Text("None") }

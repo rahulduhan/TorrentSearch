@@ -164,6 +164,12 @@ fun revisionTests() {
     val a = h.copy(peers = 25, day = "2025-09-12")
     val b = h.copy(peers = 0, day = "2026-01-02")
     val data = listOf(h, b, a)
+    val many = b.copy(seeds = 40)
+    val few = a.copy(seeds = 0)
+    val unknown = h.copy(seeds = -1)
+    val swarm = listOf(unknown, few, many)
+    check(sortedHits(swarm, null, true) == listOf(many, few, unknown))
+    check(sortedHits(swarm, null, false) == listOf(few, many, unknown))
     check(sortedHits(data, SortBy.PEERS, true) == listOf(a, b, h))
     check(sortedHits(data, SortBy.PEERS, false) == listOf(b, a, h))
     check(sortedHits(data, SortBy.UPLOAD, true) == listOf(b, a, h))
@@ -186,7 +192,7 @@ fun revisionTests() {
         if (name != "BitSearch") check(hit.day == "2026-01-02") { name+" "+hit.day }
     }
     check(subsPlease("""{"Demo":{"downloads":[{"magnet":"$link","res":"720"}]}}""").single().hash == hash1)
-    println("Passed seven source fixtures, default routing and both directions of both sorts")
+    println("Passed seven source fixtures, default routing and both directions of all three sorts")
 }
 
 fun upstreamTests() {
@@ -205,10 +211,11 @@ fun upstreamTests() {
     val exclude = ResultFilters(excluded = setOf(hit.source)).predicate("", emptySet())
     check(prepareResults(listOf(hit, alternative), true, categories.first(), false, null, true, exclude) == listOf(alternative))
     val state = State(safe = false, enabled = sources.toList())
-    check(state.activeSources("Latest").size == 12 && state.activeSources("Top").size == 10)
-    check("BangumiMoe" !in State().enabled && "BangumiMoe" !in state.activeSources("Top"))
-    check(listingUrl("Rutor", "a b", "Search", "Books").endsWith("/11/010/2/a%20b"))
-    check(listingUrl("BitSearch", "", "Top", "Movies").endsWith("/trending?category=2"))
+    check(modes == listOf("Search", "Bookmarks"))
+    check(state.activeSources() == sources.toList())
+    check("BangumiMoe" !in State().enabled)
+    check(listingUrl("Rutor", "a b", "Books").endsWith("/11/010/2/a%20b"))
+    check(listingUrl("BitSearch", "linux", "Movies").endsWith("&category=2"))
     val row = org.jsoup.Jsoup.parse("<table><tr><td><a href='/?cat=12'>Example</a></td></tr></table>").selectFirst("tr")!!
     check(listingCategory("Tokyo Toshokan", row, "Anime") == "Adult")
     val data = """{"torrents":[{"title":"Demo","magnet":"magnet:?xt=urn:btih:$hash1","_id":"ab12",
@@ -218,7 +225,7 @@ fun upstreamTests() {
     check(readHits(gson.toJson(listOf(parsed)).byteInputStream()) == listOf(parsed))
     check(runCatching { readHits("[{}]".byteInputStream()) }.isFailure)
     check(providerFailure(java.net.SocketTimeoutException()).contains("Timed out"))
-    println("Passed title, episode, calendar, viewed, provider, browse and bookmark import checks")
+    println("Passed title, episode, calendar, viewed, provider, search and bookmark import checks")
 }
 
 fun integrationTests() {
@@ -240,8 +247,8 @@ fun integrationTests() {
     check(indexer.parse(rss.replace("5070", "6010")).single().allowed(true).not())
     check(indexer.parse(rss.replace("infohash", "magneturl").replace(hash1, "magnet:?xt=urn:btih:$hash1")).single().hash == hash1)
     check(runCatching { indexer.parse("<error code='100'/>") }.isFailure)
-    check(searchSources(State(), "Latest", indexer).none { it == INDEXER })
-    check(searchSources(State(), "Search", indexer).last() == INDEXER)
+    check(searchSources(State(), null).none { it == INDEXER })
+    check(searchSources(State(), indexer).last() == INDEXER)
     val day = java.time.LocalDate.parse(hit.day)
     val accept = ResultFilters(range = day..day).predicate("", emptySet())
     check(accept(hit) && !accept(hit.copy(day = "2025-12-31")))

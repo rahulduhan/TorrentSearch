@@ -100,7 +100,7 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
         }
         stack.add(label("TorrentSearch", 21, true).apply { border = EmptyBorder(0, 12, 34, 0); alignmentX = 0f })
         section("Discover")
-        modes.take(3).forEach { s -> addNav(s) { switch(s) } }
+        addNav("Search") { switch("Search") }
         stack.add(Box.createVerticalStrut(25))
         section("Library")
         addNav("Bookmarks") { switch("Bookmarks") }; addNav("History") { history() }
@@ -167,7 +167,7 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
         order = state.initialSort(s)
         descending = state.initialDirection(s)
         query.text = ""
-        if (s == "Latest" || s == "Top") runSearch() else refresh()
+        refresh()
         if (s == "Search") query.requestFocusInWindow()
     }
     fun submit(text: String = query.text.trim()) {
@@ -185,6 +185,7 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
         runSearch()
     }
     fun runSearch(retryOnly: Boolean = false) {
+        if (mode != "Search" || term.isBlank()) return
         if (!retryOnly) {
             found.clear()
             reports.clear()
@@ -192,14 +193,13 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
         val ticket = generation
         val q = term
         val group = category
-        val section = mode
         val session = indexer
-        val active = searchSources(state, mode, session).filter { !retryOnly || reports[it]?.startsWith("Failed") == true }
+        val active = searchSources(state, session).filter { !retryOnly || reports[it]?.startsWith("Failed") == true }
         pending = active.size
         for (name in active) {
             reports[name] = "Searching"
             jobs += network.submit {
-                val result = runCatching { search(name, q, section, group, session) }
+                val result = runCatching { search(name, q, group, session) }
                 later {
                     if (ticket != generation) return@later
                     result.onSuccess { hits ->
@@ -227,7 +227,7 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
             b.foreground = if (b.isSelected) blue else foregroundInk
             b.toolTipText = "Sort by "+by.caption.lowercase()+" • click again to reverse"
         }
-        providerCount.text = "${searchSources(state, "Search", indexer).size} providers enabled"
+        providerCount.text = "${searchSources(state, indexer).size} providers enabled"
         val data = if (mode == "Bookmarks") state.saved else found
         val rows = prepareResults(data, state.safe, category, seeded, order, descending, refinements.predicate(term, viewed), if (mode == "Search") state.resultLimit else 0)
         visibleHits = rows

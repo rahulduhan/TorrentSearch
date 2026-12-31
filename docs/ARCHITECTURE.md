@@ -5,7 +5,7 @@ Start with [Search.kt](../core/Search.kt). It contains the rules used by both in
 ## Follow one search
 
 1. **Capture the query.** [Suggestions.kt](../desktop/Suggestions.kt) manages keyboard navigation on desktop. [SearchModel.kt](../android/src/main/kotlin/SearchModel.kt) owns Android search state. Both wait 260 milliseconds before requesting optional Google suggestions. Selecting a suggestion submits the query.
-2. **Choose providers.** State.activeSources applies the saved selection, safe mode and the browsing capability of each source. Search uses all eligible sources. Top and Latest use the browse subset.
+2. **Choose providers.** State.activeSources applies the saved provider selection and safe mode. Only a submitted query starts a provider search. Bookmarks use local data.
 3. **Run requests concurrently.** The desktop assigns a generation number to each search. When a late response arrives, [Main.kt](../desktop/Main.kt) checks that number before updating the view. Android cancels the previous coroutine job and checks for cancellation after each request. This prevents a slow response from overwriting a newer search.
 4. **Parse the response.** [Providers.kt](../core/Providers.kt) defines Hit and dispatches requests. [Indexes.kt](../core/Indexes.kt), [MoreProviders.kt](../core/MoreProviders.kt) and [Mirrors.kt](../core/Mirrors.kt) convert different JSON and HTML layouts into that common type.
 5. **Build the list.** prepareResults filters rows, groups them by info hash or unresolved page URL and prefers a row that contains the selected sort field. [Sorting.kt](../core/Sorting.kt) keeps missing values last. Zero peers is a known count. Minus one means unknown.

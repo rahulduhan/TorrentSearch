@@ -59,7 +59,7 @@ fun Window.categoryList(): Flyout {
     for (s in categories.filter { it != "Adult" || !state.safe }) {
         menu.entry(s, s == category) {
             category = s
-            if (mode != "Bookmarks" && (term.isNotEmpty() || mode != "Search")) { stop(); runSearch() } else refresh()
+            if (mode == "Search" && term.isNotBlank()) { stop(); runSearch() } else refresh()
         }
     }
     menu.entry("Seeded only", seeded) { seeded = !seeded; refresh() }
@@ -151,7 +151,7 @@ fun Window.providers() {
             if (toggle.isEnabled) toggle.isSelected else name in state.enabled
         }.keys.toList()
         save()
-        if (mode != "Bookmarks" && (term.isNotBlank() || mode != "Search")) { stop(); runSearch() } else refresh()
+        if (mode == "Search" && term.isNotBlank()) { stop(); runSearch() } else refresh()
     }
 }
 
@@ -239,7 +239,7 @@ fun Window.refine() {
         preset = UploadWindow.entries.getOrNull(index)
         period.isVisible = preset == null
     }
-    val names = if (mode == "Bookmarks") state.saved.map { it.source } else searchSources(state, mode, indexer)
+    val names = if (mode == "Bookmarks") state.saved.map { it.source } else searchSources(state, indexer)
     val choices = names.distinct().sorted().associateWith { Switch(it, it !in current.excluded) }
     val fields = groupCard(
         if (mode == "Search") line("Match all words", exact) else line("Title contains", roundedInput(title, "Title contains")),

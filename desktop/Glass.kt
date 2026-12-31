@@ -72,8 +72,6 @@ class Symbol(val name: String, val size: Int = 18): Icon {
             fun path(vararg points: Int) { for (i in 2 until points.size step 2) drawLine(points[i-2], points[i-1], points[i], points[i+1]) }
             when (name) {
                 "Search" -> { drawOval(3, 3, 13, 13); path(15, 15, 21, 21) }
-                "Latest" -> { drawOval(3, 3, 18, 18); path(12, 7, 12, 12, 16, 14) }
-                "Top" -> { path(3, 17, 10, 10, 14, 14, 21, 6); path(15, 6, 21, 6, 21, 12) }
                 "Bookmarks" -> { path(5, 21, 5, 4, 19, 4, 19, 21, 12, 16, 5, 21) }
                 "Providers" -> { for (i in listOf(3, 14)) { drawRoundRect(2, i, 20, 7, 5, 5); fillOval(5, i+2, 3, 3) } }
                 "Settings" -> { path(3, 7, 6, 7); drawOval(6, 4, 6, 6); path(12, 7, 21, 7); path(3, 17, 12, 17); drawOval(12, 14, 6, 6); path(18, 17, 21, 17) }

@@ -80,5 +80,5 @@ class Indexer(url: String, private val key: String) {
     }
 }
 
-fun searchSources(state: State, mode: String, indexer: Indexer?) =
-    state.activeSources(mode) + if (mode == "Search" && indexer != null) listOf(INDEXER) else emptyList()
+fun searchSources(state: State, indexer: Indexer?) =
+    state.activeSources() + if (indexer != null) listOf(INDEXER) else emptyList()
