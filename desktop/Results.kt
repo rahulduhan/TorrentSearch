@@ -67,6 +67,7 @@ fun Window.results(): JScrollPane {
         info.cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         info.addMouseListener(object: MouseAdapter() {
             override fun mouseClicked(e: MouseEvent) {
+                if (!SwingUtilities.isLeftMouseButton(e) || e.isControlDown) return
                 if (state.inAppDetails || h.page.isBlank()) details(h)
                 else { markViewed(h); browseUrl(h.page) }
             }
@@ -82,7 +83,7 @@ fun Window.results(): JScrollPane {
         magnet.toolTipText = "Open with the system default magnet app"
         val file = Pill("Torrent", "Torrent") { action(h, "Torrent") }
         file.toolTipText = if (h.file.isBlank())"Save .torrent to Downloads • iTorrents cache if needed" else "Save .torrent to Downloads"
-        val menu = JPopupMenu()
+        val menu = Flyout()
         menu.entry("Details") { details(h) }
         if (h.page.isNotBlank()) menu.entry("Open source") { browseUrl(h.page) }
         menu.entry("Copy magnet") { action(h, "Copy magnet") }
@@ -90,25 +91,16 @@ fun Window.results(): JScrollPane {
         if (h.page.isNotBlank()) menu.entry("Copy source link") { copy(h.page) }
         val more = Pill("", "More", "quiet") {}
         more.addActionListener { menu.show(more, -130, more.height) }
-        item.componentPopupMenu = menu
+        val context = object : MouseAdapter() {
+            override fun mousePressed(e: MouseEvent) { if (e.isPopupTrigger) openMenu(e) }
+            override fun mouseReleased(e: MouseEvent) { if (e.isPopupTrigger) openMenu(e) }
+            private fun openMenu(e: MouseEvent) = menu.show(e.component as JComponent, e.x, e.y)
+        }
+        item.addMouseListener(context)
+        info.addMouseListener(context)
         item.add(panel(GridBagLayout()).apply { add(row(magnet, file, star, more)) }, BorderLayout.EAST)
         list.add(item)
         list.add(Box.createVerticalStrut(9))
     }
-    return JScrollPane(list, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER).apply {
-        isOpaque = false
-        viewport.isOpaque = false
-        border = null
-        verticalScrollBar.apply {
-            unitIncrement = 40
-            preferredSize = Dimension(8, 8)
-            isOpaque = false
-            setUI(object: BasicScrollBarUI() {
-                override fun paintTrack(g: Graphics, c: JComponent, r: Rectangle) {}
-                override fun paintThumb(g: Graphics, c: JComponent, r: Rectangle) { g.color = alpha(dim, 80); g.fillRoundRect(r.x+2, r.y, 5, r.height, 5, 5) }
-                override fun createDecreaseButton(i: Int) = JButton().apply { preferredSize = Dimension(0, 0) }
-                override fun createIncreaseButton(i: Int) = createDecreaseButton(i)
-            })
-        }
-    }
+    return scrolling(list)
 }

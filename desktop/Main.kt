@@ -116,7 +116,7 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
         go.preferredSize = Dimension(38, 38)
         go.toolTipText = "Search or stop"
         val bar = panel().apply {
-            add(heading); add(row(filter, refineButton, *sorts.values.toTypedArray(), Pill("", "More") { more(this@Window) }), BorderLayout.EAST)
+            add(heading); add(row(filter, refineButton, *sorts.values.toTypedArray(), Pill("", "More") {}.apply { addActionListener { this@Window.more(this) } }), BorderLayout.EAST)
         }
         page.add(bar, BorderLayout.NORTH)
         page.add(body)

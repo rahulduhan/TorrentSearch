@@ -40,129 +40,172 @@ fun Window.menus() = JMenuBar().apply {
     }
     group("Help") {
         entry("UnblockNinja directory") { browseUrl("https://unblockninja.st/") }
-        entry("About TorrentSearch") { JOptionPane.showMessageDialog(this@menus, "TorrentSearch 1.0.0\nKotlin desktop port of prajwalch/TorrentSearch\nUse only for content you have permission to download.") }
+        entry("About TorrentSearch") { this@menus.message("About TorrentSearch", "TorrentSearch 1.0.0\nKotlin desktop port of prajwalch/TorrentSearch\nUse only for content you have permission to download.") }
     }
 }
 
-fun Window.more(w: Window) {
-    val menu = JPopupMenu()
+fun Window.more(anchor: JComponent) {
+    val menu = Flyout()
     menu.entry("Torznab…") { connectIndexer() }
     menu.entry("Providers…") { providers() }
     menu.entry("Import bookmarks…") { transfer(true) }
     menu.entry("Export bookmarks…") { transfer(false) }
     menu.entry("Settings…") { settings() }
-    menu.show(w, w.width-195, 120)
+    menu.show(anchor, -160)
 }
 
-fun Window.filters() {
-    val menu = JPopupMenu()
+fun Window.categoryList(): Flyout {
+    val menu = Flyout()
     for (s in categories.filter { it != "Adult" || !state.safe }) {
-        menu.entry((if (s == category)"✓  " else "    ")+s) {
+        menu.entry(s, s == category) {
             category = s
             if (mode != "Bookmarks" && (term.isNotEmpty() || mode != "Search")) { stop(); runSearch() } else refresh()
         }
     }
-    menu.addSeparator()
-    menu.entry((if (seeded)"✓  " else "    ")+"Seeded only") { seeded = !seeded; refresh() }
+    menu.entry("Seeded only", seeded) { seeded = !seeded; refresh() }
     menu.entry("Filter results…") { refine() }
     menu.entry("Reset result filters") {
         seeded = false
         refinements = ResultFilters()
         refresh(true)
     }
-    menu.show(filter, 0, filter.height)
+    return menu
 }
 
-fun Window.history() {
-    val menu = JPopupMenu()
-    for (s in state.recent) menu.entry(s.take(60)) { submit(s) }
-    if (state.recent.isEmpty()) menu.add(JMenuItem("No recent searches").apply { isEnabled = false })
-    else {
-        menu.addSeparator()
-        val remove = JMenu("Remove from history")
-        for (text in state.recent) remove.popupMenu.entry(text.take(60)) {
-            state.recent = state.recent - text
+fun Window.filters() { categoryList().show(filter) }
+
+fun Window.history(removing: Boolean = false) {
+    val menu = Flyout()
+    for (s in state.recent) menu.entry(s.take(60)) {
+        if (removing) {
+            state.recent = state.recent - s
             save()
             refresh()
-        }
-        menu.add(remove)
+        } else submit(s)
+    }
+    if (state.recent.isEmpty()) menu.entry("No recent searches") {}
+    else if (removing) menu.entry("Back") { history() }
+    else {
+        menu.entry("Remove from history…") { history(true) }
         menu.entry("Clear history") { state.recent = emptyList(); save(); refresh() }
     }
     val b = nav.getValue("History")
     menu.show(b, b.width, 0)
 }
 
-fun Window.providers() {
-    val grid = JPanel(GridLayout(0, 2, 10, 2))
-    val choices = sources.associateWith { source ->
-        if (source == "1337x") { grid.add(label("UnblockNinja", 14, true, blue)); grid.add(label("Search only", 12, false, dim)) }
-        val box = JCheckBox(source, source in state.enabled)
-        val restricted = state.safe && source in blocked
-        box.isEnabled = !restricted
-        grid.add(box)
-        val report = if (restricted)"Disabled by safe mode" else reports[source] ?: ""
-        grid.add(label(report.take(32), 12, false, if (report.startsWith("Failed")) Color(0xFFA18D) else dim).apply { toolTipText = report })
-        box
+fun groupCard(vararg rows: JComponent) = Glass(28, cardColor).apply {
+    border = javax.swing.border.EmptyBorder(7, 10, 7, 10)
+    add(column(3, *rows))
+}
+
+class ProviderForm(private val w: Window) {
+    val choices = sources.associateWith { name ->
+        val restricted = w.state.safe && name in blocked
+        Switch(name, name in w.state.enabled && !restricted).apply { isEnabled = !restricted }
     }
-    val frame = panel(BorderLayout(0, 9))
-    frame.add(JScrollPane(grid).apply { preferredSize = Dimension(530, 405); verticalScrollBar.unitIncrement = 28 }); frame.add(row(Pill("All") { choices.values.filter { it.isEnabled }.forEach { it.isSelected = true } },
-        Pill("None") { choices.values.forEach { it.isSelected = false } },
-        Pill("Defaults") { choices.forEach { (name, box) -> box.isSelected = name in State().enabled } },
-        Pill("Torznab…") { connectIndexer() },
-        Pill("Directory") { browseUrl("https://unblockninja.st/") }), BorderLayout.SOUTH)
-    if (JOptionPane.showConfirmDialog(this, frame, "Search providers", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == 0) {
-        state.enabled = choices.filterValues { it.isSelected }.keys.toList(); save()
+    val content = panel(BorderLayout(0, 12))
+    init {
+        val grid = panel()
+        grid.layout = BoxLayout(grid, BoxLayout.Y_AXIS)
+        val count = label("", 13, true, blue)
+        fun update() {
+            count.text = "${choices.values.count { it.isSelected }} enabled"
+        }
+        for ((name, toggle) in choices) {
+            toggle.addItemListener { update() }
+            val report = if (!toggle.isEnabled) "Blocked by safe mode" else w.reports[name].orEmpty()
+            val item = panel(BorderLayout(12, 0))
+            item.border = javax.swing.border.EmptyBorder(5, 10, 5, 10)
+            item.maximumSize = Dimension(Int.MAX_VALUE, 40)
+            item.add(label(name, 14, false, if (toggle.isEnabled) foregroundInk else dim), BorderLayout.WEST)
+            item.add(label(report, 12, false, if (report.startsWith("Failed")) warningInk else dim).apply {
+                horizontalAlignment = SwingConstants.RIGHT
+                if (report.isNotBlank()) toolTipText = report
+            })
+            item.add(toggle, BorderLayout.EAST)
+            grid.add(item)
+        }
+        update()
+        val tools = panel()
+        tools.add(count)
+        val defaults = State().enabled
+        fun select(match: (String) -> Boolean) {
+            choices.forEach { (name, toggle) -> if (toggle.isEnabled) toggle.isSelected = match(name) }
+        }
+        tools.add(row(Pill("All") { select { true } }, Pill("None") { select { false } },
+            Pill("Defaults") { select { it in defaults } }), BorderLayout.EAST)
+        content.add(tools, BorderLayout.NORTH)
+        content.add(Glass(28, cardColor).apply {
+            border = javax.swing.border.EmptyBorder(8, 6, 8, 6)
+            add(scrolling(grid).apply { preferredSize = Dimension(475, 310) })
+        })
+        content.add(row(Pill("Torznab…") { w.connectIndexer() },
+            Pill("UnblockNinja directory") { browseUrl("https://unblockninja.st/") }), BorderLayout.SOUTH)
+    }
+}
+
+fun Window.providers() {
+    val form = ProviderForm(this)
+    if (sheet("Search providers", form.content, "Save", "Cancel") == 0) {
+        state.enabled = form.choices.filter { (name, toggle) ->
+            if (toggle.isEnabled) toggle.isSelected else name in state.enabled
+        }.keys.toList()
+        save()
         if (mode != "Bookmarks" && (term.isNotBlank() || mode != "Search")) { stop(); runSearch() } else refresh()
     }
 }
 
+class SettingsForm(state: State, tab: Int = 0) {
+    var dark = state.darkMode
+    var limit = state.resultLimit
+    val safe = Switch("Safe mode", state.safe)
+    val details = Switch("Open details in the app", state.inAppDetails)
+    val exact = Switch("Match all words", state.defaultExact)
+    val remember = Switch("Save new searches", state.rememberHistory)
+    val recent = Switch("Show recent searches", state.showRecent)
+    val google = Switch("Google autocomplete", state.google)
+    val content = panel(BorderLayout(0, 16))
+    init {
+        val theme = segments(listOf("Light", "Dark"), if (dark) 1 else 0) { dark = it == 1 }
+        val limitButton = picker(limits.map(::limitLabel), limits.indexOf(limit).coerceAtLeast(0)) { limit = limits[it] }
+        val general = column(12,
+            groupCard(line("Appearance", theme), line("Open details in the app", details)),
+            groupCard(line("Safe mode", safe, "Hide adult labels and disable both Pirate Bay sources.")),
+            line("Magnet links", label("System default", 13, true, blue), "Open in your preferred torrent client."))
+        val search = column(12,
+            groupCard(line("Match all words by default", exact), line("Result limit", limitButton)),
+            groupCard(line("Save new searches to history", remember), line("Show recent searches and local suggestions", recent),
+                line("Google autocomplete", google, "Send partial searches to Google as you type.")),
+            label("Search and Bookmarks remember their sort orders separately.", 13, false, dim))
+        val pages = panel(CardLayout())
+        pages.add(general, "0")
+        pages.add(search, "1")
+        pages.preferredSize = Dimension(maxOf(460, pages.preferredSize.width), pages.preferredSize.height)
+        content.add(segments(listOf("General", "Search"), tab) {
+            (pages.layout as CardLayout).show(pages, it.toString())
+        }, BorderLayout.NORTH)
+        content.add(pages)
+    }
+}
+
 fun Window.settings() {
-    val theme = JCheckBox("Dark mode", state.darkMode)
-    val safe = JCheckBox("Safe mode", state.safe)
-    val google = JCheckBox("Google autocomplete", state.google)
-    val tabs = JTabbedPane()
-    fun section(title: String) = panel(GridLayout(0, 1, 0, 6)).apply {
-        border = javax.swing.border.EmptyBorder(16, 18, 16, 18)
-        tabs.addTab(title, this)
-    }
-    val grid = section("General")
-    val preferences = section("Search")
-    val recent = JCheckBox("Show recent searches and local suggestions", state.showRecent)
-    val exact = JCheckBox("Match all words by default", state.defaultExact)
-    val details = JCheckBox("Open details in the app", state.inAppDetails)
-    val limit = JComboBox(limits.map(::limitLabel).toTypedArray())
-    limit.selectedIndex = limits.indexOf(state.resultLimit).coerceAtLeast(0)
-    preferences.add(exact)
-    preferences.add(row(label("Show up to"), limit))
-    preferences.add(label("Search and Bookmarks remember their own sort order.", 13, false, dim))
-    grid.add(details)
-    grid.add(theme)
-    grid.add(safe)
-    grid.add(label("Hides known adult labels and both Pirate Bay sources.", 13, false, dim))
-    val remember = JCheckBox("Save new searches to history", state.rememberHistory)
-    preferences.add(remember)
-    preferences.add(recent)
-    preferences.add(google)
-    preferences.add(label("Sends partial searches to Google. Turn off for local history only.", 13, false, dim))
-    grid.add(label("Magnet links", 14, true))
-    grid.add(label("Opens with the default magnet app on your system.", 13, false, dim))
-    if (JOptionPane.showConfirmDialog(this, tabs, "Settings", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == 0) {
-        val themeChanged = state.darkMode != theme.isSelected
-        state.darkMode = theme.isSelected
-        val changed = state.safe != safe.isSelected
-        state.safe = safe.isSelected
-        state.rememberHistory = remember.isSelected
-        state.google = google.isSelected
-        state.showRecent = recent.isSelected
-        if (mode == "Search" && state.defaultExact != exact.isSelected) refinements = refinements.copy(exact = exact.isSelected)
-        state.defaultExact = exact.isSelected
-        state.inAppDetails = details.isSelected
-        state.resultLimit = limits[limit.selectedIndex]
-        suggestions.hideList()
-        save()
-        if (changed) switch("Search") else refresh()
-        if (themeChanged) changeAppearance()
-    }
+    val form = SettingsForm(state)
+    if (sheet("Settings", form.content, "Save", "Cancel") != 0) return
+    val themeChanged = state.darkMode != form.dark
+    val changed = state.safe != form.safe.isSelected
+    state.darkMode = form.dark
+    state.safe = form.safe.isSelected
+    state.rememberHistory = form.remember.isSelected
+    state.google = form.google.isSelected
+    state.showRecent = form.recent.isSelected
+    if (mode == "Search" && state.defaultExact != form.exact.isSelected) refinements = refinements.copy(exact = form.exact.isSelected)
+    state.defaultExact = form.exact.isSelected
+    state.inAppDetails = form.details.isSelected
+    state.resultLimit = form.limit
+    suggestions.hideList()
+    save()
+    if (changed) switch("Search") else refresh()
+    if (themeChanged) changeAppearance()
 }
 
 fun Window.transfer(importing: Boolean) {
@@ -182,55 +225,48 @@ fun Window.transfer(importing: Boolean) {
 
 fun Window.refine() {
     val current = refinements
-    val alive = JCheckBox("Seeded only", seeded)
-    val options = JPanel(GridLayout(0, 1, 0, 4))
-    val exact = JCheckBox("Match all search words", current.exact)
-    val title = JTextField(current.title, 22)
-    if (mode == "Search") options.add(exact) else {
-        options.add(JLabel("Title contains"))
-        options.add(title)
-    }
-    val hide = JCheckBox("Hide viewed results", current.hideViewed)
-    options.add(hide)
-    options.add(alive)
-    options.add(JLabel("Uploaded"))
-    val dates = JComboBox((UploadWindow.entries.map { it.caption } + "Custom range").toTypedArray())
-    dates.selectedIndex = if (current.range == null) current.uploaded.ordinal else dates.itemCount - 1
-    options.add(dates)
-    fun dateField(day: java.time.LocalDate) = JSpinner(SpinnerDateModel()).apply {
-        editor = JSpinner.DateEditor(this, "yyyy-MM-dd")
-        value = java.sql.Date.valueOf(day)
-    }
+    val alive = Switch("Seeded only", seeded)
+    val exact = Switch("Match all words", current.exact)
+    val title = JTextField(current.title, 17)
+    val hide = Switch("Hide viewed results", current.hideViewed)
     val today = java.time.LocalDate.now()
-    val start = dateField(current.range?.start ?: today.minusDays(7))
-    val end = dateField(current.range?.endInclusive ?: today)
-    val period = row(start, label("to"), end)
-    fun showPeriod() {
-        val custom = dates.selectedIndex == dates.itemCount - 1
-        start.isEnabled = custom
-        end.isEnabled = custom
+    val from = JTextField((current.range?.start ?: today.minusDays(7)).toString(), 9)
+    val to = JTextField((current.range?.endInclusive ?: today).toString(), 9)
+    val period = line("YYYY-MM-DD", row(roundedInput(from, "From"), label("to"), roundedInput(to, "To")))
+    var preset = if (current.range == null) current.uploaded else null
+    val dates = picker(UploadWindow.entries.map { it.caption } + "Custom range",
+        preset?.ordinal ?: UploadWindow.entries.size) { index ->
+        preset = UploadWindow.entries.getOrNull(index)
+        period.isVisible = preset == null
     }
-    dates.addActionListener { showPeriod() }
-    showPeriod()
-    options.add(period)
     val names = if (mode == "Bookmarks") state.saved.map { it.source } else searchSources(state, mode, indexer)
-    val list = JPanel(GridLayout(0, 1))
-    val choices = names.distinct().sorted().associateWith { name ->
-        JCheckBox(name, name !in current.excluded).also { list.add(it) }
-    }
-    val content = JPanel(BorderLayout(0, 8))
-    content.add(options, BorderLayout.NORTH)
+    val choices = names.distinct().sorted().associateWith { Switch(it, it !in current.excluded) }
+    val fields = groupCard(
+        if (mode == "Search") line("Match all words", exact) else line("Title contains", roundedInput(title, "Title contains")),
+        line("Hide viewed results", hide), line("Seeded only", alive), line("Uploaded", dates), period)
+    val content = panel(BorderLayout(0, 12))
+    content.add(fields, BorderLayout.NORTH)
     if (choices.isNotEmpty()) {
-        options.add(JLabel("Show results from"))
-        content.add(JScrollPane(list).apply { preferredSize = Dimension(310, 160) })
+        val rows = column(0, *choices.map { (name, toggle) -> line(name, toggle) }.toTypedArray())
+        content.add(column(8, label("Show results from", 13, true, dim),
+            scrolling(rows).apply { preferredSize = Dimension(420, 136) }))
     }
-    while (JOptionPane.showConfirmDialog(this, content, "Filter results",
-            JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
-        val preset = UploadWindow.entries.getOrNull(dates.selectedIndex)
-        fun day(spinner: JSpinner) = java.sql.Date((spinner.value as java.util.Date).time).toLocalDate()
-        val range = if (preset == null) day(start)..day(end) else null
-        if (range != null && range.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Choose an end date on or after the start date.")
+    // Reserve space for the custom date controls before opening the sheet.
+    content.preferredSize = content.preferredSize
+    period.isVisible = preset == null
+    while (sheet("Filter results", content, "Apply", "Cancel", "Reset").let { choice ->
+            if (choice == 2) {
+                seeded = false
+                refinements = ResultFilters()
+                refresh(true)
+            }
+            choice == 0
+        }) {
+        val range = if (preset == null) runCatching {
+            java.time.LocalDate.parse(from.text.trim())..java.time.LocalDate.parse(to.text.trim())
+        }.getOrNull() else null
+        if (preset == null && (range == null || range.isEmpty())) {
+            message("Check dates", "Use YYYY-MM-DD with the start date first.")
             continue
         }
         seeded = alive.isSelected

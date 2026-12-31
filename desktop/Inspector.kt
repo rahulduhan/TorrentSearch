@@ -88,7 +88,7 @@ fun Window.inspector(h: Hit): JPanel {
     val content = panel(BorderLayout(12, 12))
     content.add(wrapped(h.hash.ifEmpty { "Resolved when you open the magnet" }, 14), BorderLayout.NORTH)
     content.add(preview, BorderLayout.WEST)
-    content.add(JScrollPane(note).apply {
+    content.add(scrolling(note).apply {
         preferredSize = Dimension(440, if (h.note.isEmpty() && !h.canLoadDescription() && h.movieId == 0L) 1 else 130)
         isOpaque = false
         viewport.isOpaque = false
@@ -103,7 +103,7 @@ fun Window.details(h: Hit) {
     val options = mutableListOf("Magnet", "Torrent", "Copy magnet")
     if (h.page.isNotBlank()) options.add("Open source")
     options.add("Close")
-    val choice = JOptionPane.showOptionDialog(this, inspector(h), "Torrent details", 0, -1, null, options.toTypedArray(), "Close")
+    val choice = sheet("Torrent details", inspector(h), *options.toTypedArray())
     when (choice) {
         0, 1, 2 -> action(h, options[choice])
         3 -> if (h.page.isNotBlank()) browseUrl(h.page)
@@ -116,12 +116,12 @@ fun Window.connectIndexer() {
     val form = panel(GridLayout(0, 1, 0, 6))
     form.add(label("Jackett or Prowlarr", 18, true))
     form.add(label("HTTPS Torznab endpoint", 13, false, dim))
-    form.add(url)
+    form.add(roundedInput(url, "HTTPS endpoint"))
     form.add(label("API key", 13, false, dim))
-    form.add(key)
+    form.add(roundedInput(key, "API key"))
     form.add(label("Connects for this session. New searches go to this indexer.", 13, false, dim))
     val options = if (indexer == null) arrayOf("Test and connect", "Cancel") else arrayOf("Test and replace", "Cancel", "Disconnect")
-    val choice = JOptionPane.showOptionDialog(this, form, "Torznab", 0, -1, null, options, options.first())
+    val choice = sheet("Torznab", form, *options)
     if (choice == 2) {
         indexer = null
         switch("Search")
@@ -139,7 +139,7 @@ fun Window.connectIndexer() {
                 indexer = result.getOrThrow()
                 refresh()
                 status.text = "Torznab connected for this session"
-            } else JOptionPane.showMessageDialog(this, "Check the HTTPS endpoint, API key and search support.", "Could not connect", JOptionPane.ERROR_MESSAGE)
+            } else message("Could not connect", "Check the HTTPS endpoint, API key and search support.")
         }
     }
 }

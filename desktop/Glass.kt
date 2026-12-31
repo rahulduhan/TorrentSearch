@@ -82,6 +82,8 @@ class Symbol(val name: String, val size: Int = 18): Icon {
                 "Go" -> { path(4, 12, 20, 12); path(13, 5, 20, 12, 13, 19) }
                 "Stop" -> fillRoundRect(5, 5, 14, 14, 5, 5)
                 "More" -> for (i in listOf(3, 10, 17)) fillOval(i, 10, 4, 4)
+                "Tick" -> path(4, 12, 10, 18, 20, 6)
+                "Close" -> { path(5, 5, 19, 19); path(19, 5, 5, 19) }
                 "Down" -> path(5, 9, 12, 16, 19, 9)
                 "History" -> { path(3, 9, 3, 4); path(3, 9, 8, 9); drawArc(4, 4, 16, 16, 155, -295); path(12, 8, 12, 12, 16, 14) }
             }
@@ -99,7 +101,7 @@ class Pill(s: String, iconName: String = "", val style: String = "", action: () 
         isBorderPainted = false
         isFocusPainted = false
         isRolloverEnabled = true
-        foreground = if (style == "primary")(if (night) Color(0x0B2037) else Color.WHITE) else if (style == "nav") dim else foregroundInk
+        foreground = if (style == "primary") primaryInk else if (style == "nav") dim else foregroundInk
         font = face(if (style == "nav")15 else 13, style == "primary")
         border = EmptyBorder(8, if (s.isBlank())8 else 14, 8, if (s.isBlank())8 else 14)
         if (iconName.isNotEmpty()) icon = Symbol(iconName, if (style == "nav")20 else 16)
@@ -111,7 +113,8 @@ class Pill(s: String, iconName: String = "", val style: String = "", action: () 
     override fun paintComponent(g: Graphics) {
         val lit = model.isRollover || hasFocus()
         val fill = when {
-            style == "primary" -> if (lit) blue.brighter() else blue
+            style == "primary" || (style == "segment" && isSelected) -> blue
+            style == "segment" && !lit -> clear
             isSelected -> alpha(blue, 47)
             model.isPressed -> alpha(foregroundInk, 45)
             lit -> alpha(foregroundInk, 31)
@@ -119,6 +122,14 @@ class Pill(s: String, iconName: String = "", val style: String = "", action: () 
             else -> alpha(foregroundInk, 15)
         }
         if (fill.alpha>0)(g as Graphics2D).surface(width, height, height, fill, if (lit)70 else 33)
+        if (hasFocus()) {
+            val ring = g.create() as Graphics2D
+            ring.smooth()
+            ring.color = if (fill == blue) primaryInk else blue
+            ring.stroke = BasicStroke(1.5f)
+            ring.drawRoundRect(2, 2, width - 5, height - 5, height - 5, height - 5)
+            ring.dispose()
+        }
         super.paintComponent(g)
     }
 }

@@ -77,6 +77,24 @@ fun smokeTest(w: Window) {
         w.printAll(image.graphics)
         ImageIO.write(image, "png", File("$name.png"))
     }
+    fun captureSheets(view: Window, suffix: String) {
+        check(view.state.darkMode == night)
+        val pages = listOf(
+            "settings" to sheetCard("Settings", SettingsForm(view.state).content, listOf("Save", "Cancel")) {},
+            "search" to sheetCard("Settings", SettingsForm(view.state, 1).content, listOf("Save", "Cancel")) {},
+            "providers" to sheetCard("Search providers", ProviderForm(view).content, listOf("Save", "Cancel")) {},
+            "categories" to view.categoryList().surface(500)
+        )
+        for ((name, page) in pages) {
+            page.size = page.preferredSize
+            repeat(3) { layoutAll(page) }
+            val image = BufferedImage(page.width, page.height, BufferedImage.TYPE_INT_ARGB)
+            image.createGraphics().apply { page.printAll(this); dispose() }
+            check(image.getRGB(0, 0) ushr 24 == 0)
+            ImageIO.write(image, "png", File("$name-$suffix.png"))
+        }
+    }
+    captureSheets(w, "dark")
     capture("home")
     w.query.text = "ubu"
     w.suggestions.display(listOf("ubuntu", "ubuntu download", "ubuntu desktop", "ubuntu server", "ubuntu linux"))
@@ -123,7 +141,10 @@ fun smokeTest(w: Window) {
     check(gson.fromJson(w.file.readText(), State::class.java).saved == listOf(h))
     check(w.menus().menuCount == 4)
     applyTheme(false)
+    w.state.darkMode = false
+    w.file.writeText(gson.toJson(w.state))
     val light = Window(w.file)
+    captureSheets(light, "light")
     light.switch("Bookmarks")
     check(light.visibleHits.single().hash == h.hash)
     val lightImage = BufferedImage(light.width, light.height, BufferedImage.TYPE_INT_RGB)
