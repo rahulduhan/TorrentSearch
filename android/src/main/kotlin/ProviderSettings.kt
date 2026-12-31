@@ -19,7 +19,7 @@ fun LimitPicker(model: SearchModel) {
             Text("Search limit", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Box {
                 TextButton(onClick = { open = true }) { Text(limitLabel(model.settings.resultLimit) + " ▾") }
-                DropdownMenu(open, onDismissRequest = { open = false }) {
+                if (open) ChoiceSheet("Search limit", { open = false }) {
                     limits.forEach { limit ->
                         DropdownMenuItem(text = { Text(limitLabel(limit)) }, onClick = {
                             model.update(model.settings.copy(resultLimit = limit))
@@ -64,7 +64,7 @@ fun IndexerSettings(model: SearchModel) {
     var token by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = { open = false }, title = { Text("Connect Torznab") },
+    ActionSheet(onDismissRequest = { open = false }, title = { Text("Connect Torznab") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("New searches go to this indexer. The API key stays in memory for this session.")

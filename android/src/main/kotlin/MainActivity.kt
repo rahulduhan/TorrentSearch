@@ -1,5 +1,13 @@
 package io.github.rahulduhan.torrentsearch
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -50,7 +58,8 @@ class MainActivity : ComponentActivity() {
             ) else lightColorScheme(
                 primary = Color(0xFF28589B), secondaryContainer = Color(0xFFD9E6FF),
                 onSecondaryContainer = Color(0xFF132F54), surface = Color(0xFFF8F9FF),
-                background = Color(0xFFF8F9FF), surfaceContainer = Color(0xFFEFF3FC)
+                background = Color(0xFFF8F9FF), surfaceContainer = Color(0xFFEFF3FC),
+                surfaceContainerHigh = Color(0xFFE2EAF8)
             )
             val settings = model.settings
             val palette = if (settings.dynamicColors && Build.VERSION.SDK_INT >= 31) {
@@ -65,7 +74,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun LibraryScreen(model: SearchModel) {
-    var preferences by remember { mutableStateOf(false) }
+    var preferences by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val snack = remember { SnackbarHostState() }
     val list = rememberLazyListState()
@@ -77,63 +86,138 @@ private fun LibraryScreen(model: SearchModel) {
             model.notice = ""
         }
     }
-    BackHandler(preferences || model.suggestions.isNotEmpty() || model.section != "Search") {
+    val home = model.section == "Search" && model.submitted.isBlank()
+    BackHandler(preferences || model.suggestions.isNotEmpty() || !home) {
         when {
             preferences -> preferences = false
             model.suggestions.isNotEmpty() -> model.dismissSuggestions()
             else -> model.navigate("Search")
         }
     }
+    var providerName by rememberSaveable { mutableStateOf("") }
+    var tab by rememberSaveable { mutableStateOf("General") }
+    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    // Restore the navigation row after the keyboard is dismissed with Back.
+    LaunchedEffect(typing) {
+        if (typing) return@LaunchedEffect
+        if (model.suggestions.isNotEmpty()) model.dismissSuggestions()
+    }
     Scaffold(
+        modifier = Modifier.imePadding(),
         snackbarHost = { SnackbarHost(snack) },
         bottomBar = {
-            if (!preferences) NavigationBar {
-                modes.forEach { page ->
-                    NavigationBarItem(
-                        selected = model.section == page,
-                        onClick = { focus.clearFocus(); model.navigate(page) },
-                        label = { Text(if (page == "Bookmarks") "Saved" else page) },
-                        icon = { Glyph(page) }
-                    )
+            Column(Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                if (preferences) {
+                    if (tab == "Providers") {
+                        OutlinedTextField(providerName, { providerName = it },
+                            modifier = Modifier.fillMaxWidth(), singleLine = true,
+                            shape = RoundedCornerShape(28.dp),
+                            leadingIcon = { Glyph("Search") },
+                            label = { Text("Find a provider") },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }))
+                    }
+                    if (!typing) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("General", "Search", "Library", "Providers").forEach { name ->
+                            OptionPill(name, tab == name) { focus.clearFocus(); tab = name }
+                        }
+                    }
+                    Button(onClick = { focus.clearFocus(); preferences = false }, modifier = Modifier.fillMaxWidth()) { Text("Done") }
+                } else {
+                    if (!typing) Filters(model)
+                    if (model.section == "Search") SearchPanel(model)
+                    if (!typing) {
+                        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                            (modes + "Settings").forEach { page ->
+                                val selected = page == model.section
+                                Surface(onClick = {
+                                    focus.clearFocus()
+                                    model.dismissSuggestions()
+                                    if (page == "Settings") preferences = true
+                                    else model.navigate(page)
+                                }, modifier = Modifier.weight(1f).semantics { this.selected = selected }, shape = RoundedCornerShape(26.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                                    contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                                        else MaterialTheme.colorScheme.onSurfaceVariant) {
+                                    Column(Modifier.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Glyph(page, 21)
+                                        Text(if (page == "Bookmarks") "Saved" else page,
+                                            style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
-            Row(Modifier.fillMaxWidth().height(66.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (preferences) "Settings" else if (model.section == "Search") "TorrentSearch" else model.section, Modifier.weight(1f),
-                    style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                TextButton(onClick = {
-                    focus.clearFocus()
-                    model.dismissSuggestions()
-                    preferences = !preferences
-                }) { Text(if (preferences) "Done" else "Settings") }
-            }
+        Column(Modifier.padding(padding).consumeWindowInsets(padding).fillMaxSize().padding(horizontal = 16.dp)) {
             if (preferences) {
-                Preferences(model)
+                Preferences(model, tab, providerName)
                 return@Column
             }
-            if (model.section == "Search") {
-                SearchPanel(model)
+            if (home) {
+                Home(model)
+                return@Column
             }
-            Filters(model)
             if (model.pending > 0) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (model.reports.isNotEmpty()) {
-                val failures = model.reports.values.count { it.startsWith("Failed") }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${model.rows.size} results  ·  ${model.pending} searching  ·  $failures failed",
-                        Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.labelMedium)
-                    if (model.pending == 0 && failures > 0) {
-                        TextButton(onClick = { model.runSearch(retryOnly = true) }) { Text("Retry failed") }
-                    }
-                }
-            }
             LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(vertical = 10.dp)) {
-                if (model.rows.isEmpty() && model.pending == 0) {
-                    item { EmptyLibrary(model) }
+                item {
+                    // The heading scrolls away, letting the first card start within reach.
+                    Box(Modifier.fillParentMaxHeight(0.23f), contentAlignment = Alignment.BottomStart) {
+                        Text(if (model.section == "Search") model.submitted else model.section,
+                            style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
+                if (model.reports.isNotEmpty()) item {
+                    val failures = model.reports.values.count { it.startsWith("Failed") }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${model.rows.size} results  ·  ${model.pending} searching  ·  $failures failed",
+                            Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.labelMedium)
+                        if (model.pending == 0 && failures > 0) {
+                            TextButton(onClick = { model.runSearch(retryOnly = true) }) { Text("Retry failed") }
+                        }
+                    }
+                }
+                if (model.rows.isEmpty() && model.pending == 0) item { EmptyLibrary(model) }
                 items(model.rows, key = { it.key() }) { hit -> ResultCard(model, hit) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Home(model: SearchModel) {
+    val recent = model.settings.recentSuggestions()
+    val focus = LocalFocusManager.current
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val available = maxHeight
+            if (available >= 140.dp) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Image(painterResource(R.drawable.icon), contentDescription = null,
+                    modifier = Modifier.size((available * 0.44f).coerceAtMost(144.dp)))
+                Text("TorrentSearch", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                if (available > 175.dp) Text(if (model.indexer != null) "Torznab connected"
+                    else "${model.settings.activeSources("Search").size} providers enabled",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        if (model.suggestions.isEmpty() && WindowInsets.ime.getBottom(LocalDensity.current) == 0) {
+            Text(if (recent.isEmpty()) "Try a search" else "Recent searches", modifier = Modifier.align(Alignment.Start),
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                recent.ifEmpty { listOf("Ubuntu", "Debian", "Blender") }.take(5).forEach { text ->
+                    FilledTonalButton(onClick = { focus.clearFocus(); model.submit(text) }) {
+                        Text(text, Modifier.widthIn(max = 180.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
     }
@@ -148,13 +232,27 @@ private fun SearchPanel(model: SearchModel) {
         if (model.settings.quickSearch && model.submitted.isBlank()) requester.requestFocus()
     }
     val stop = model.pending > 0 && model.query.trim() == model.submitted
-    Surface(shape = selectionShape(model.suggestions.isNotEmpty()), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+    Surface(shape = if (model.suggestions.isEmpty()) RoundedCornerShape(32.dp) else RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column {
+            if (model.suggestions.isNotEmpty()) {
+                Column(Modifier.weight(1f, fill = false).heightIn(max = 144.dp)
+                    .verticalScroll(rememberScrollState())) {
+                    model.suggestions.forEach { text ->
+                        Text(text, Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { submit(text) }
+                            .padding(start = 48.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+                            style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
             TextField(
                 value = model.query, onValueChange = model::type,
                 modifier = Modifier.fillMaxWidth().focusRequester(requester), singleLine = true,
                 placeholder = { Text("Search torrents") },
-                leadingIcon = { Glyph("Search") },
+                leadingIcon = {
+                    if (model.query.isEmpty()) Glyph("Search")
+                    else IconButton(onClick = { model.type(""); requester.requestFocus() },
+                        modifier = Modifier.semantics { contentDescription = "Clear search" }) { Glyph("Clear") }
+                },
                 trailingIcon = {
                     FilledTonalButton(onClick = { if (stop) model.stop() else submit(model.query) },
                         modifier = Modifier.padding(end = 8.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
@@ -168,15 +266,6 @@ private fun SearchPanel(model: SearchModel) {
                     focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent
                 )
             )
-            if (model.suggestions.isNotEmpty()) {
-                Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
-                    model.suggestions.forEach { text ->
-                        Text(text, Modifier.fillMaxWidth().clickable { submit(text) }
-                            .padding(start = 48.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-                            style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
         }
     }
 }
@@ -184,12 +273,12 @@ private fun SearchPanel(model: SearchModel) {
 @Composable
 private fun Filters(model: SearchModel) {
     var menu by remember { mutableStateOf(false) }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ResultFilterChip(model)
         Box {
-            FilterChip(selected = model.category != categories.first(), onClick = { menu = true },
+            FilterChip(shape = RoundedCornerShape(24.dp), selected = model.category != categories.first(), onClick = { menu = true },
                 label = { Text(model.category + " ▾") })
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            if (menu) ChoiceSheet("Category", { menu = false }) {
                 categories.filter { !model.settings.safe || it != "Adult" }.forEach { category ->
                     DropdownMenuItem(text = { Text(category) }, onClick = {
                         menu = false
@@ -205,29 +294,21 @@ private fun Filters(model: SearchModel) {
                 model.changeSort(key)
             }, label = { Text(key.caption + if (!selected) "" else if (model.descending) " ↓" else " ↑") })
         }
-        FilterChip(model.seeded, onClick = { model.seeded = !model.seeded }, label = { Text("Seeded only") })
+        FilterChip(model.seeded, shape = RoundedCornerShape(24.dp), onClick = { model.seeded = !model.seeded }, label = { Text("Seeded only") })
     }
 }
 
 @Composable
 private fun EmptyLibrary(model: SearchModel) {
-    val start = model.section == "Search" && model.submitted.isEmpty()
     Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Surface(shape = RoundedCornerShape(30.dp, 14.dp, 30.dp, 14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
             Box(Modifier.padding(24.dp)) { Glyph(model.section, 36) }
         }
         Spacer(Modifier.height(18.dp))
         Text(when {
-            start -> "What are you looking for?"
             model.section == "Bookmarks" -> "No saved matches"
             else -> "No matches found"
         }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        if (start) {
-            Spacer(Modifier.height(14.dp))
-            (model.settings.recentSuggestions().ifEmpty { listOf("Ubuntu", "Debian", "Blender") }).take(4).forEach { text ->
-                TextButton(onClick = { model.submit(text) }) { Text(text, maxLines = 1) }
-            }
-        }
     }
 }
 
@@ -275,18 +356,17 @@ private fun ResultCard(model: SearchModel, hit: Hit) {
 }
 
 @Composable
-private fun Preferences(model: SearchModel) {
+private fun Preferences(model: SearchModel, tab: String, providerName: String) {
     val settings = model.settings
-    var providerName by remember { mutableStateOf("") }
     var showHistory by remember { mutableStateOf(false) }
-    var tab by remember { mutableStateOf("General") }
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("General", "Search", "Library", "Providers").forEach { name ->
-            FilterChip(tab == name, onClick = { tab = name }, label = { Text(name) })
-        }
-    }
     key(tab) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
+            item {
+                Box(Modifier.fillParentMaxHeight(0.32f), contentAlignment = Alignment.BottomStart) {
+                    Text("Settings", style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.padding(bottom = 12.dp))
+                }
+            }
             if (tab == "General") {
                 item { Toggle("Dark mode", settings.darkMode) { model.update(settings.copy(darkMode = it)) } }
                 if (settings.darkMode) item { Toggle("Pure black", settings.pureBlack) {
@@ -342,13 +422,13 @@ private fun Preferences(model: SearchModel) {
                 }
             }
             if (tab == "Providers") {
-                item { IndexerSettings(model) }
-                item { ProviderControls(model) }
-                item {
-                    OutlinedTextField(providerName, { providerName = it }, Modifier.fillMaxWidth(),
-                        label = { Text("Find a provider") }, singleLine = true)
+                if (providerName.isBlank()) {
+                    item { IndexerSettings(model) }
+                    item { ProviderControls(model) }
                 }
-                items(sources.filter { it.contains(providerName.trim(), ignoreCase = true) }, key = { it }) { name ->
+                val matches = sources.filter { it.contains(providerName.trim(), ignoreCase = true) }
+                if (matches.isEmpty()) item { Text("No matching providers") }
+                items(matches, key = { it }) { name ->
                     val restricted = settings.safe && name in blocked
                     Toggle(name, !restricted && name in settings.enabled,
                         if (restricted) "Blocked in safe mode" else model.reports[name].orEmpty(), !restricted) { enabled ->
@@ -364,12 +444,13 @@ private fun Preferences(model: SearchModel) {
 @Composable
 private fun Toggle(name: String, checked: Boolean, note: String = "", enabled: Boolean = true, change: (Boolean) -> Unit) {
     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = change)
+            .heightIn(min = 58.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(name, style = MaterialTheme.typography.titleMedium)
                 if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall)
             }
-            Switch(checked = checked, onCheckedChange = change, enabled = enabled)
+            Switch(checked = checked, onCheckedChange = null, enabled = enabled)
         }
     }
 }
@@ -386,6 +467,18 @@ private fun Glyph(name: String, side: Int = 24) {
             "Search" -> {
                 drawCircle(ink, 7 * unit, point(10, 10), style = Stroke(2 * unit))
                 line(15,15,21,21)
+            }
+            "Clear" -> {
+                line(6,6,18,18)
+                line(6,18,18,6)
+            }
+            "Settings" -> {
+                line(3,7,12,7)
+                line(18,7,21,7)
+                drawCircle(ink, 3 * unit, point(15,7), style = Stroke(2 * unit))
+                line(3,17,6,17)
+                line(12,17,21,17)
+                drawCircle(ink, 3 * unit, point(9,17), style = Stroke(2 * unit))
             }
             "Latest" -> {
                 drawCircle(ink, 9 * unit, style = Stroke(2 * unit))

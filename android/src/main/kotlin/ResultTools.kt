@@ -33,7 +33,7 @@ private fun Choice(text: String, checked: Boolean, onChange: (Boolean) -> Unit) 
 fun ResultFilterChip(model: SearchModel) {
     var open by remember { mutableStateOf(false) }
     val active = model.refinements != ResultFilters()
-    FilterChip(active, onClick = { open = true }, label = { Text(if (active) "Filtered" else "Filters") })
+    FilterChip(active, shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), onClick = { open = true }, label = { Text(if (active) "Filtered" else "Filters") })
     if (!open) return
     var draft by remember { mutableStateOf(model.refinements) }
     var choosingDates by remember { mutableStateOf(false) }
@@ -55,7 +55,7 @@ fun ResultFilterChip(model: SearchModel) {
         }
         return
     }
-    AlertDialog(
+    ActionSheet(
         onDismissRequest = { open = false },
         title = { Text("Filter results") },
         text = {
@@ -111,7 +111,7 @@ fun ResultDetails(model: SearchModel, hit: Hit, onClose: () -> Unit) {
             model.notice = "Copied"
         }
     }
-    AlertDialog(onDismissRequest = onClose, title = { Text("Torrent details") },
+    ActionSheet(onDismissRequest = onClose, title = { Text("Torrent details") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 SelectionContainer {
