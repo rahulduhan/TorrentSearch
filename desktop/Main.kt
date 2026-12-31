@@ -37,6 +37,8 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
     var mode = "Search"
     var term = ""
     var category = "All categories"
+    var refinements = ResultFilters()
+    val viewed = mutableSetOf<String>()
     var seeded = false
     var order: SortBy? = null
     var descending = true
@@ -144,6 +146,8 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
         found.clear()
         category = categories.first()
         seeded = false
+        refinements = ResultFilters()
+        viewed.clear()
         order = if (s == "Latest") SortBy.UPLOAD else null
         descending = true
         query.text = ""
@@ -154,11 +158,13 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
         if (text.isBlank()) { switch("Search"); return }
         if (mode != "Search") { order = null; descending = true }
         stop()
+        if (mode != "Search") refinements = ResultFilters()
+        if (term != text) viewed.clear()
         mode = "Search"
         term = text
         if (query.text != term) query.text = term
         suggestions.hideList()
-        state.recent = (listOf(term)+state.recent).distinct().take(20)
+        if (state.rememberHistory) state.recent = (listOf(term)+state.recent).distinct().take(20)
         save()
         runSearch()
     }
@@ -180,7 +186,7 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
                     result.onSuccess { hits ->
                         found.addAll(hits)
                         reports[name] = "${hits.size} results"
-                    }.onFailure { reports[name] = "Failed · "+(it.message ?: it.javaClass.simpleName).take(95) }
+                    }.onFailure { reports[name] = providerFailure(it) }
                     pending--
                     refresh()
                 }
@@ -193,7 +199,7 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
         heading.text = if (mode == "Search" && !start)"Results" else mode
         nav.forEach { (s, b) -> b.isSelected = s == mode; b.foreground = if (s == mode) foregroundInk else dim }
         updateGo()
-        filter.text = category+(if (seeded)" •" else "")
+        filter.text = category+(if (seeded || refinements != ResultFilters())" •" else "")
         sorts.forEach { (by, b) ->
             b.isSelected = by == order
             b.text = by.caption+if (!b.isSelected)"" else if (descending)"  ↓" else "  ↑"
@@ -202,7 +208,7 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
         }
         providerCount.text = "${enabled().size} providers enabled"
         val data = if (mode == "Bookmarks") state.saved else found
-        val rows = prepareResults(data, state.safe, category, seeded, order, descending)
+        val rows = prepareResults(data, state.safe, category, seeded, order, descending, refinements.predicate(term, viewed))
         visibleHits = rows
         val failed = reports.values.count { it.startsWith("Failed") }
         status.text = when {
@@ -225,6 +231,9 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
         save()
         refresh()
     }
+    fun markViewed(h: Hit) {
+        if (viewed.add(h.key()) && refinements.hideViewed) refresh()
+    }
     fun action(h: Hit, kind: String) {
         status.text = "Preparing $kind…"
         actions.submit {
@@ -238,7 +247,7 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
                         later { copy(link) }; "Link copied"
                     }
                 }
-            }.onSuccess { later { status.text = it } }.onFailure { later { status.text = it.message ?: "Unable to open result" } }
+            }.onSuccess { later { markViewed(h); status.text = it } }.onFailure { later { status.text = it.message ?: "Unable to open result" } }
         }
     }
 }

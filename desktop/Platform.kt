@@ -80,6 +80,8 @@ fun Window.changeAppearance() {
     next.descending = descending
     next.category = category
     next.seeded = seeded
+    next.refinements = refinements
+    next.viewed.addAll(viewed)
     next.found.addAll(found)
     next.reports.putAll(reports)
     next.refresh()

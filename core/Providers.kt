@@ -7,7 +7,7 @@ import java.net.*
 import java.time.*
 import java.util.Locale
 
-val sources = listOf("Internet Archive", "Nyaa", "The Pirate Bay", "Knaben", "Torrents CSV", "YTS", "AnimeTosho", "Academic Torrents", "EZTV")+newSources+mirrors.keys
+val sources = listOf("Internet Archive", "Nyaa", "The Pirate Bay", "Knaben", "Torrents CSV", "YTS", "AnimeTosho", "Academic Torrents", "EZTV")+newSources+"BangumiMoe"+mirrors.keys
 val categories = arrayOf("All categories", "Anime", "Apps", "Books", "Games", "Movies", "Music", "Series", "Other", "Adult")
 
 fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
@@ -116,7 +116,15 @@ fun search(source: String, q: String, mode: String, category: String): List<Hit>
             }
             bay(fetch("https://apibay.org/$path"))
         }
-        in newSources -> searchNew(source, q)
+        "BangumiMoe" -> bangumi(if (latest) fetch("https://bangumi.moe/api/torrent/latest")
+            else requestBytes("https://bangumi.moe/api/v2/torrent/search", 8_000_000,
+                gson.toJson(mapOf("query" to q))).toString(Charsets.UTF_8))
+        in newSources -> searchNew(source, q, mode, category)
         else -> if (source in mirrors) mirrorSearch(source, q) else additional(source, q, mode)
     }
 }
+
+fun Hit.swarm() = listOfNotNull(
+    seeds.takeIf { it >= 0 }?.let { "$it seeds" },
+    peers.takeIf { it >= 0 }?.let { "$it peers" }
+).joinToString("  ·  ")

@@ -11,17 +11,28 @@ val gson = Gson()
 // The schema version belongs to the settings file, independent of the release tag.
 data class State(
     var safe: Boolean = true,
-    var enabled: List<String> = sources.filterNot { it in blocked || it == "Academic Torrents" },
+    var enabled: List<String> = sources.filterNot { it in blocked || it == "Academic Torrents" || it == "BangumiMoe" },
     var saved: List<Hit> = emptyList(),
     var recent: List<String> = emptyList(),
     var google: Boolean = true,
     var version: Int = 3,
-    var darkMode: Boolean = true
+    var darkMode: Boolean = true,
+    var rememberHistory: Boolean = true
 )
 
-fun readHits(file: File): List<Hit> {
-    require(file.length() <= 20_000_000)
-    val hits = gson.fromJson(file.readText(), Array<Hit>::class.java).toList()
+fun readHits(file: File): List<Hit> = file.inputStream().use { readHits(it) }
+
+// Android document providers may not report a file length. Bound the actual bytes read.
+fun readHits(input: java.io.InputStream): List<Hit> {
+    val data = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(16384)
+    while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        require(data.size() + count <= 20_000_000)
+        data.write(buffer, 0, count)
+    }
+    val hits = gson.fromJson(data.toString("UTF-8"), Array<Hit>::class.java).toList()
     require(hits.all(Hit::valid))
     return hits
 }

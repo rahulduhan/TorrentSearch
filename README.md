@@ -44,11 +44,13 @@ TorrentSearch finds and verifies torrent metadata. Your torrent client handles t
 | --- | --- |
 | ![Suggestions aligned with the search field](docs/autocomplete.png) | ![Bookmarks in the light desktop theme](docs/light.png) |
 
-- **Search** combines one page from each enabled source. The app includes 24 adapters, including mirrors. It enables 21 on a fresh installation. If one site fails, other results can still appear.
-- **Latest and Top** use five sources with browse support. Choose a category or enable **Seeded only** to narrow the list. A missing seed count is excluded by this filter.
+- **Search** combines one page from each enabled source. The app includes 25 adapters, including mirrors. BangumiMoe is opt-in. It enables 21 on a fresh installation. If one site fails, other results can still appear.
+- **Latest and Top** support up to 12 and 10 sources respectively. Some sources supply recent listings for both views, which Top ranks by seed count. Choose a category or enable **Seeded only** to narrow the list. A missing seed count is excluded by this filter.
 - **Settings** lets you switch between light and dark mode. The choice persists across launches. Android uses Jetpack Compose with Material 3, expressive shapes and spring motion. macOS uses a custom glass effect drawn in Kotlin. Windows uses restrained surfaces and Segoe UI. Linux uses the system’s logical sans-serif font.
 - **Providers** shows individual results and errors. On Android, find this list inside Settings. Safe mode hides known adult labels and disables both Pirate Bay entries. Unlabelled content can still appear.
-- **Bookmarks** stay on your device. The desktop File menu can export and import JSON. Android stores its own bookmarks locally.
+- **Bookmarks** stay on your device. Use **File** on desktop or **Settings → Bookmarks** on Android to transfer JSON between devices. Imports merge with existing bookmarks and skip duplicates.
+- **Filter results** from the desktop category menu or the Android **Filters** chip. Limit results to specific providers or a calendar period, hide items viewed in this search, or match every search word. For example, `Cafe S02E01` matches `Café.2x01`. Browse and Bookmarks also support filtering by title.
+- **Details** opens when you select a result title. Android can copy or share the source URL or magnet from this panel. Descriptions appear when supplied by the index.
 
 ### Desktop shortcuts
 
@@ -69,7 +71,7 @@ Use the arrow keys to move through suggestions, Return to select and Escape to d
 
 Some sites require a second request for a magnet. If a result has no direct torrent URL, the Torrent action requests the info hash from iTorrents. A missing or mismatched file is rejected. A matching hash identifies the metadata and says nothing about the safety of its contents.
 
-The app keeps up to 20 recent searches, bookmarks and preferences in local storage. Use **History → Clear history** on desktop or **Settings → Clear search history** on Android. There is no account, analytics service or hosted search backend.
+The app keeps up to 20 recent searches, bookmarks and preferences in local storage. Turn off **Save new searches to history** to pause recording. Use **History → Clear history** on desktop or **Settings → Clear search history** on Android. There is no account, analytics service or hosted search backend.
 
 ## Build from source
 
@@ -113,4 +115,4 @@ Start with the [code walkthrough](docs/ARCHITECTURE.md). Include a small offline
 
 This app was created using **vibe coding via ChatGPT**. Rahul Duhan directed the product design, reviewed the interface and guided the iterations.
 
-This is an independent adaptation of [Prajwal Chapagain’s TorrentSearch](https://github.com/prajwalch/TorrentSearch). The original icon and provider work are credited under the [MIT license](LICENSE). See [NOTICE](NOTICE) for third-party acknowledgements.
+This is an independent adaptation of [Prajwal Chapagain’s TorrentSearch](https://github.com/prajwalch/TorrentSearch). The original icon, search filters and provider work are credited under the [MIT license](LICENSE). See [NOTICE](NOTICE) for third-party acknowledgements.

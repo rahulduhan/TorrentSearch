@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added title, provider, viewed and calendar filters from the original project.
+- Expanded browsing, added optional BangumiMoe and improved category detection.
+- Added Android result details, sharing, provider search and desktop-compatible bookmark transfers.
+- Added history controls and clearer provider failure messages on both platforms.
+
 ## 1.0.0 — First public release
 
 The first public version brings the desktop prototype and a new Android client into one Kotlin project. Earlier 2.x labels referred to private Mac previews. The public release sequence starts at 1.0.0.

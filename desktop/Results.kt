@@ -50,7 +50,7 @@ fun Window.results(): JScrollPane {
         item.border = EmptyBorder(13, 17, 13, 10)
         val info = panel(GridLayout(2, 1, 0, 3))
         info.add(label(h.title, 15, true))
-        val metadata = listOf(h.source, h.size(), h.day, if (h.seeds>=0)"${h.seeds} seeds" else "", if (h.peers>=0)"${h.peers} peers" else "").filter(String::isNotEmpty)
+        val metadata = listOf(h.source, if (h.cat == "Adult") "NSFW" else h.cat, h.size(), h.day, if (h.seeds>=0)"${h.seeds} seeds" else "", if (h.peers>=0)"${h.peers} peers" else "").filter(String::isNotEmpty)
         info.add(label(metadata.joinToString("   ·   "), 13, false, dim))
         info.cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         info.addMouseListener(object: MouseAdapter() {
@@ -99,7 +99,8 @@ fun Window.results(): JScrollPane {
 }
 
 fun Window.details(h: Hit) {
-    val text = JTextArea(listOf(h.title, h.source+"   ·   "+h.cat+"   ·   "+h.size(), h.day, h.hash, h.note).filter { it.isNotEmpty() }.joinToString("\n\n"), 12, 40)
+    markViewed(h)
+    val text = JTextArea(listOf(h.title, h.source+"   ·   "+h.cat+"   ·   "+h.size(), h.day, h.swarm(), h.hash, h.note).filter { it.isNotEmpty() }.joinToString("\n\n"), 12, 40)
     text.isEditable = false
     text.lineWrap = true
     text.wrapStyleWord = true

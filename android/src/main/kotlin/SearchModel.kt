@@ -29,6 +29,11 @@ class SearchModel(app: Application) : AndroidViewModel(app) {
     var suggestions by mutableStateOf(emptyList<String>())
         private set
     var category by mutableStateOf(categories.first())
+    var refinements by mutableStateOf(ResultFilters())
+    private val viewed = mutableStateMapOf<String, Boolean>()
+    fun markViewed(hit: Hit) { viewed[hit.key()] = true }
+    val resultSources get() = (if (section == "Bookmarks") settings.saved.map { it.source }
+        else reports.keys.toList()).distinct().sorted()
     var seeded by mutableStateOf(false)
     var sort by mutableStateOf<SortBy?>(null)
     var descending by mutableStateOf(true)
@@ -36,7 +41,7 @@ class SearchModel(app: Application) : AndroidViewModel(app) {
     val pending get() = reports.values.count { it == "Searching" }
     val rows by derivedStateOf {
         val data = if (section == "Bookmarks") settings.saved else found
-        prepareResults(data, settings.safe, category, seeded, sort, descending)
+        prepareResults(data, settings.safe, category, seeded, sort, descending, refinements.predicate(submitted, viewed.keys))
     }
 
     init { cacheDirectory = app.cacheDir }
@@ -94,6 +99,8 @@ class SearchModel(app: Application) : AndroidViewModel(app) {
         sort = if (page == "Latest") SortBy.UPLOAD else null
         descending = true
         seeded = false
+        viewed.clear()
+        refinements = ResultFilters()
         found.clear()
         reports.clear()
         if (page == "Latest" || page == "Top") runSearch()
@@ -103,8 +110,9 @@ class SearchModel(app: Application) : AndroidViewModel(app) {
         if (text.isBlank()) return
         if (section != "Search") navigate("Search")
         query = text.trim()
+        if (submitted != query) viewed.clear()
         submitted = query
-        update(settings.copy(recent = (listOf(query) + settings.recent).distinct().take(20)))
+        if (settings.rememberHistory) update(settings.copy(recent = (listOf(query) + settings.recent).distinct().take(20)))
         runSearch()
     }
 
@@ -129,7 +137,7 @@ class SearchModel(app: Application) : AndroidViewModel(app) {
                     response.onSuccess {
                         found.addAll(it)
                         reports[name] = "${it.size} results"
-                    }.onFailure { reports[name] = "Failed · " + (it.message ?: "Unavailable").take(70) }
+                    }.onFailure { reports[name] = providerFailure(it) }
                 }
             }
         }
@@ -137,7 +145,7 @@ class SearchModel(app: Application) : AndroidViewModel(app) {
 
     fun resolve(hit: Hit, action: (Hit) -> Unit) {
         viewModelScope.launch {
-            runCatching { action(withContext(pool) { hit.resolve() }) }
+            runCatching { action(withContext(pool) { hit.resolve() }); markViewed(hit) }
                 .onFailure { notice = it.message ?: "Unable to open this result." }
         }
     }
@@ -166,7 +174,7 @@ class SearchModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
-            notice = result.fold({ "Saved to Downloads" }, { it.message ?: "Download failed" })
+            notice = result.fold({ markViewed(hit); "Saved to Downloads" }, { it.message ?: "Download failed" })
         }
     }
 }

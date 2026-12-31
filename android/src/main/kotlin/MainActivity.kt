@@ -56,7 +56,7 @@ private fun LibraryScreen(model: SearchModel) {
     val focus = LocalFocusManager.current
     val snack = remember { SnackbarHostState() }
     val list = rememberLazyListState()
-    LaunchedEffect(model.section, model.submitted, model.sort, model.descending) { list.scrollToItem(0) }
+    LaunchedEffect(model.section, model.submitted, model.sort, model.descending, model.refinements, model.seeded) { list.scrollToItem(0) }
     LaunchedEffect(model.notice) {
         val text = model.notice
         if (text.isNotEmpty()) {
@@ -163,6 +163,7 @@ private fun SearchPanel(model: SearchModel) {
 private fun Filters(model: SearchModel) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ResultFilterChip(model)
         Box {
             FilterChip(selected = model.category != categories.first(), onClick = { menu = true },
                 label = { Text(model.category + " ▾") })
@@ -212,24 +213,28 @@ private fun EmptyLibrary(model: SearchModel) {
 @Composable
 private fun ResultCard(model: SearchModel, hit: Hit) {
     val context = LocalContext.current
+    var details by remember { mutableStateOf(false) }
     val saved = model.settings.saved.any { it.key() == hit.key() }
     fun open(url: String) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             .onFailure { model.notice = "No application can open this link." }
     }
-    Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceContainer)) {
+    if (details) ResultDetails(model, hit, onClose = {
+        details = false
+        model.markViewed(hit)
+    })
+    Card(onClick = { details = true }, shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(hit.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(listOf(hit.source, hit.size(), hit.day).filter(String::isNotEmpty).joinToString("  ·  "),
+            Text(listOf(hit.source, if (hit.cat == "Adult") "NSFW" else hit.cat, hit.size(), hit.day).filter(String::isNotEmpty).joinToString("  ·  "),
                 style = MaterialTheme.typography.bodyMedium)
-            val counts = listOfNotNull(hit.seeds.takeIf { it >= 0 }?.let { "$it seeds" },
-                hit.peers.takeIf { it >= 0 }?.let { "$it peers" })
-            if (counts.isNotEmpty()) Text(counts.joinToString("  ·  "), style = MaterialTheme.typography.labelMedium)
+            val counts = hit.swarm()
+            if (counts.isNotEmpty()) Text(counts, style = MaterialTheme.typography.labelMedium)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = { model.resolve(hit) { open(it.magnet()) } }) { Text("Magnet") }
                 FilledTonalButton(onClick = { model.saveTorrent(hit) }) { Text("Torrent") }
                 TextButton(onClick = { model.bookmark(hit) }) { Text(if (saved) "Unsave" else "Save") }
-                TextButton(onClick = { open(hit.page) }) { Text("Source") }
+                TextButton(onClick = { open(hit.page); model.markViewed(hit) }) { Text("Source") }
             }
         }
     }
@@ -238,6 +243,8 @@ private fun ResultCard(model: SearchModel, hit: Hit) {
 @Composable
 private fun Preferences(model: SearchModel) {
     val settings = model.settings
+    var providerName by remember { mutableStateOf("") }
+    var showHistory by remember { mutableStateOf(false) }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item { Toggle("Dark mode", settings.darkMode) { model.update(settings.copy(darkMode = it)) } }
         item { Toggle("Safe mode", settings.safe, "Filters known adult labels. Results may still be unlabelled.") {
@@ -247,9 +254,32 @@ private fun Preferences(model: SearchModel) {
         item { Toggle("Google suggestions", settings.google, "Send partial searches to Google as you type.") {
             model.update(settings.copy(google = it))
         } }
-        item { TextButton(onClick = { model.update(settings.copy(recent = emptyList())) }) { Text("Clear search history") } }
+        item { Toggle("Save new searches to history", settings.rememberHistory) {
+            model.update(settings.copy(rememberHistory = it))
+        } }
+        item { LibraryTools(model) }
+        if (settings.recent.isNotEmpty()) {
+            item {
+                Row {
+                    TextButton(onClick = { showHistory = !showHistory }) {
+                        Text(if (showHistory) "Hide history" else "History (${settings.recent.size})")
+                    }
+                    TextButton(onClick = { model.update(settings.copy(recent = emptyList())) }) { Text("Clear search history") }
+                }
+            }
+            if (showHistory) items(settings.recent) { text ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(text, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    TextButton(onClick = { model.update(settings.copy(recent = settings.recent - text)) }) { Text("Remove") }
+                }
+            }
+        }
         item { Text("Providers", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(vertical = 10.dp)) }
-        items(sources, key = { it }) { name ->
+        item {
+            OutlinedTextField(providerName, { providerName = it }, Modifier.fillMaxWidth(),
+                label = { Text("Find a provider") }, singleLine = true)
+        }
+        items(sources.filter { it.contains(providerName.trim(), ignoreCase = true) }, key = { it }) { name ->
             val restricted = settings.safe && name in blocked
             Toggle(name, !restricted && name in settings.enabled,
                 if (restricted) "Blocked in safe mode" else model.reports[name].orEmpty(), !restricted) { enabled ->

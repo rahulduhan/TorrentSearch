@@ -63,6 +63,12 @@ fun Window.filters() {
     }
     menu.addSeparator()
     menu.entry((if (seeded)"✓  " else "    ")+"Seeded only") { seeded = !seeded; refresh() }
+    menu.entry("Filter results…") { refine() }
+    menu.entry("Reset result filters") {
+        seeded = false
+        refinements = ResultFilters()
+        refresh(true)
+    }
     menu.show(filter, 0, filter.height)
 }
 
@@ -70,7 +76,17 @@ fun Window.history() {
     val menu = JPopupMenu()
     for (s in state.recent) menu.entry(s.take(60)) { submit(s) }
     if (state.recent.isEmpty()) menu.add(JMenuItem("No recent searches").apply { isEnabled = false })
-    else { menu.addSeparator(); menu.entry("Clear history") { state.recent = emptyList(); save() } }
+    else {
+        menu.addSeparator()
+        val remove = JMenu("Remove from history")
+        for (text in state.recent) remove.popupMenu.entry(text.take(60)) {
+            state.recent = state.recent - text
+            save()
+            refresh()
+        }
+        menu.add(remove)
+        menu.entry("Clear history") { state.recent = emptyList(); save(); refresh() }
+    }
     val b = nav.getValue("History")
     menu.show(b, b.width, 0)
 }
@@ -105,6 +121,8 @@ fun Window.settings() {
     grid.add(theme)
     grid.add(safe)
     grid.add(label("Hides known adult labels and both Pirate Bay sources.", 13, false, dim))
+    val remember = JCheckBox("Save new searches to history", state.rememberHistory)
+    grid.add(remember)
     grid.add(google)
     grid.add(label("Sends partial searches to Google. Turn off for local history only.", 13, false, dim))
     grid.add(label("Magnet links", 14, true))
@@ -114,6 +132,7 @@ fun Window.settings() {
         state.darkMode = theme.isSelected
         val changed = state.safe != safe.isSelected
         state.safe = safe.isSelected
+        state.rememberHistory = remember.isSelected
         state.google = google.isSelected
         suggestions.hideList()
         save()
@@ -135,4 +154,38 @@ fun Window.transfer(importing: Boolean) {
             switch("Bookmarks")
         } else { writeJson(path, state.saved); status.text = "Exported ${state.saved.size} bookmarks" }
     }.onFailure { status.text = "Bookmark transfer failed: "+it.message }
+}
+
+fun Window.refine() {
+    val current = refinements
+    val options = JPanel(GridLayout(0, 1, 0, 4))
+    val exact = JCheckBox("Match all search words", current.exact)
+    val title = JTextField(current.title, 22)
+    if (mode == "Search") options.add(exact) else {
+        options.add(JLabel("Title contains"))
+        options.add(title)
+    }
+    val hide = JCheckBox("Hide viewed results", current.hideViewed)
+    options.add(hide)
+    options.add(JLabel("Uploaded"))
+    val dates = JComboBox(UploadWindow.entries.map { it.caption }.toTypedArray())
+    dates.selectedIndex = current.uploaded.ordinal
+    options.add(dates)
+    val names = if (mode == "Bookmarks") state.saved.map { it.source } else state.activeSources(mode)
+    val list = JPanel(GridLayout(0, 1))
+    val choices = names.distinct().sorted().associateWith { name ->
+        JCheckBox(name, name !in current.excluded).also { list.add(it) }
+    }
+    val content = JPanel(BorderLayout(0, 8))
+    content.add(options, BorderLayout.NORTH)
+    if (choices.isNotEmpty()) {
+        options.add(JLabel("Show results from"))
+        content.add(JScrollPane(list).apply { preferredSize = Dimension(310, 160) })
+    }
+    if (JOptionPane.showConfirmDialog(this, content, "Filter results",
+            JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+        refinements = ResultFilters(exact.isSelected, hide.isSelected, UploadWindow.entries[dates.selectedIndex],
+            choices.filterValues { !it.isSelected }.keys.toSet(), title.text.trim())
+        refresh(true)
+    }
 }

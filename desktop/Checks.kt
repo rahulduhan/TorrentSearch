@@ -44,9 +44,10 @@ fun extraTests() {
     try {
         old.writeText("""{"enabled":["Internet Archive","Nyaa"],"recent":["Test"]}""")
         val upgraded = loadState(old)
-        check("1337x" in upgraded.enabled && upgraded.recent.single() == "Test" && upgraded.google)
+        check(upgraded.rememberHistory && "1337x" in upgraded.enabled && upgraded.recent.single() == "Test" && upgraded.google)
     } finally { old.delete() }
     revisionTests()
+    upstreamTests()
     check(parseSuggestions("""["ub",["ubuntu","ubuntu linux"]]""").first() == "ubuntu")
     check(csv("""{"torrents":[{"name":"Test","infohash":"$hash1"}]}""").size == 1)
     check(knaben("""{"hits":[{"title":"Test","magnetUrl":"magnet:?xt=urn:btih:$hash1"}]}""").size == 1)
@@ -152,4 +153,36 @@ fun revisionTests() {
     }
     check(subsPlease("""{"Demo":{"downloads":[{"magnet":"$link","res":"720"}]}}""").single().hash == hash1)
     println("Passed seven source fixtures, default routing and both directions of both sorts")
+}
+
+fun upstreamTests() {
+    val date = java.time.LocalDate.of(2026, 1, 1)
+    val hit = sample().copy(title = "Café.Test_2x01", day = "2025-12-31")
+    val filter = ResultFilters(exact = true, uploaded = UploadWindow.YESTERDAY)
+    val match = filter.predicate("Cafe Test S02E01", emptySet(), date)
+    check(match(hit) && !match(hit.copy(day = "")))
+    check(!match(hit.copy(title = "Cafe.Test.S02E010")))
+    check(!match(hit.copy(title = "Cafe.S02E01")))
+    check(!filter.copy(hideViewed = true).predicate("", setOf(hit.key()), date)(hit))
+    check(UploadWindow.MONTH.dates(date) == date.minusMonths(1)..date.minusDays(1))
+    check(UploadWindow.YEAR.dates(date) == date.minusYears(1)..date.minusDays(1))
+    check(UploadWindow.WEEK.dates(date)!!.endInclusive < date)
+    val alternative = hit.copy(source = "Nyaa")
+    val exclude = ResultFilters(excluded = setOf(hit.source)).predicate("", emptySet())
+    check(prepareResults(listOf(hit, alternative), true, categories.first(), false, null, true, exclude) == listOf(alternative))
+    val state = State(safe = false, enabled = sources.toList())
+    check(state.activeSources("Latest").size == 12 && state.activeSources("Top").size == 10)
+    check("BangumiMoe" !in State().enabled && "BangumiMoe" !in state.activeSources("Top"))
+    check(listingUrl("Rutor", "a b", "Search", "Books").endsWith("/11/010/2/a%20b"))
+    check(listingUrl("BitSearch", "", "Top", "Movies").endsWith("/trending?category=2"))
+    val row = org.jsoup.Jsoup.parse("<table><tr><td><a href='/?cat=12'>Example</a></td></tr></table>").selectFirst("tr")!!
+    check(listingCategory("Tokyo Toshokan", row, "Anime") == "Adult")
+    val data = """{"torrents":[{"title":"Demo","magnet":"magnet:?xt=urn:btih:$hash1","_id":"ab12",
+        "seeders":15,"leechers":2,"publish_time":"2026-01-01T11:30:00Z","size":"1 GiB"}]}"""
+    val parsed = bangumi(data).single()
+    check(parsed.day == "2026-01-01" && parsed.peers == 2 && parsed.hash == hash1)
+    check(readHits(gson.toJson(listOf(parsed)).byteInputStream()) == listOf(parsed))
+    check(runCatching { readHits("[{}]".byteInputStream()) }.isFailure)
+    check(providerFailure(java.net.SocketTimeoutException()).contains("Timed out"))
+    println("Passed title, episode, calendar, viewed, provider, browse and bookmark import checks")
 }

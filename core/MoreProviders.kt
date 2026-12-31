@@ -10,20 +10,39 @@ import java.util.Locale
 
 val newSources = listOf("BitSearch", "LinuxTracker", "Rutor", "Tokyo Toshokan", "DMHY", "Mikan", "SubsPlease")
 
-fun searchNew(source: String, query: String): List<Hit> {
+fun searchNew(source: String, query: String, mode: String, category: String): List<Hit> {
+    val url = listingUrl(source, query, mode, category)
+    val body = fetch(url)
+    return if (source == "SubsPlease") subsPlease(body) else {
+        val fallback = if (source == "Rutor" && mode != "Top" && categoryId(source, category) != null) category else null
+        parseListings(source, body, url, fallback)
+    }
+}
+
+fun listingUrl(source: String, query: String, mode: String, category: String): String {
+    val id = categoryId(source, category)
+    val code = id ?: "0"
+    if (mode != "Search") return when (source) {
+        "BitSearch" -> (if (mode == "Top") "https://bitsearch.to/trending" else "https://bitsearch.to/latest") +
+            (id?.let { "?category=$it" } ?: "")
+        "LinuxTracker" -> "https://linuxtracker.org/torrents/"
+        "Rutor" -> if (mode == "Top") "https://rutor.info/top" else "https://rutor.info/browse/0/$code/0/0"
+        "Tokyo Toshokan" -> "https://tokyotosho.info/index.php" + (id?.let { "?cat=$it" } ?: "")
+        "DMHY" -> "https://share.dmhy.org/topics/list/sort_id/$code"
+        "SubsPlease" -> "https://subsplease.org/api/?f=latest&tz=UTC"
+        else -> error("Browse unavailable")
+    }
     val q = enc(query)
-    val url = when (source) {
-        "BitSearch" -> "https://bitsearch.to/search?q=$q&page=1&sortBy=seeders"
+    return when (source) {
+        "BitSearch" -> "https://bitsearch.to/search?q=$q&page=1&sortBy=seeders" + (id?.let { "&category=$it" } ?: "")
         "LinuxTracker" -> "https://linuxtracker.org/index.php?page=torrents&search=$q&category=0&active=0"
-        "Rutor" -> "https://rutor.info/search/0/0/010/2/$q"
-        "Tokyo Toshokan" -> "https://www.tokyotosho.info/search.php?terms=$q&type=0&searchName=true"
-        "DMHY" -> "https://share.dmhy.org/topics/list?keyword=$q&sort_id=0&team_id=0&order=date-desc"
+        "Rutor" -> "https://rutor.info/search/0/$code/010/2/$q"
+        "Tokyo Toshokan" -> "https://www.tokyotosho.info/search.php?terms=$q&type=$code&searchName=true"
+        "DMHY" -> "https://share.dmhy.org/topics/list?keyword=$q&sort_id=$code&team_id=0&order=date-desc"
         "Mikan" -> "https://mikanani.me/Home/Search?searchstr=$q"
         "SubsPlease" -> "https://subsplease.org/api/?f=search&tz=UTC&s=$q"
         else -> error("Unknown source")
     }
-    val body = fetch(url)
-    return if (source == "SubsPlease") subsPlease(body) else parseListings(source, body, url)
 }
 
 private val isoDay = Regex("""\b\d{4}[-/]\d{2}[-/]\d{2}""")
@@ -62,7 +81,7 @@ private val layouts = mapOf(
         "div:first-child > div:nth-last-child(2) > span:nth-child(3)", "[data-swarm-field=seeders]", "[data-swarm-field=leechers]")
 )
 
-fun parseListings(source: String, html: String, url: String): List<Hit> {
+fun parseListings(source: String, html: String, url: String, fallback: String? = null): List<Hit> {
     val doc = Jsoup.parse(html, url)
     val l = layouts.getValue(source)
     val rows = doc.select(l.row)
@@ -82,7 +101,7 @@ fun parseListings(source: String, html: String, url: String): List<Hit> {
         Hit(a.text(), hash, stats.select(l.size).text().sizeBytes(),
             if (l.seeds.isEmpty())-1 else stats.numberAt(l.seeds),
             if (l.peers.isEmpty())-1 else stats.numberAt(l.peers),
-            uploadDay(date.attr("datetime").ifEmpty { date.text() }), l.category, source, page, file.takeIf(::http).orEmpty())
+            uploadDay(date.attr("datetime").ifEmpty { date.text() }), listingCategory(source, row, fallback ?: l.category), source, page, file.takeIf(::http).orEmpty())
     }.filter(Hit::valid)
     check(hits.isNotEmpty() || doc.text().contains(Regex("(?i)no results|0 results|nothing found|ничего не найдено|沒有找到|没有找到"))) {
         "No readable listings. Check the provider page."
@@ -105,4 +124,13 @@ fun subsPlease(body: String): List<Hit> {
             Hit("$name [${r.str("res")}p]", hashOf(magnet), bytes, -1, -1, day, "Anime", "SubsPlease", page, r.str("torrent").takeIf(::http).orEmpty())
         }
     }.filter(Hit::valid)
+}
+
+// BangumiMoe uses the same JSON structure for search and recent releases.
+fun bangumi(body: String): List<Hit> = root(body).getAsJsonArray("torrents").mapNotNull { row ->
+    val item = row.asJsonObject
+    val id = item.str("_id").takeIf { it.matches(Regex("[a-zA-Z0-9_-]+")) } ?: return@mapNotNull null
+    Hit(item.str("title"), hashOf(item.str("magnet")), item.str("size").sizeBytes(),
+        item.number("seeders"), item.number("leechers"), uploadDay(item.str("publish_time").take(10)),
+        "Anime", "BangumiMoe", "https://bangumi.moe/torrent/$id").takeIf(Hit::valid)
 }

@@ -6,7 +6,7 @@ import java.net.URI
 import java.util.zip.GZIPInputStream
 
 // Both platforms use the same bounded reader. Limit the decoded size, even for gzip.
-fun requestBytes(url: String, limit: Int): ByteArray {
+fun requestBytes(url: String, limit: Int, json: String? = null): ByteArray {
     require(http(url))
     val uri = URI(url)
     val connection = uri.toURL().openConnection() as HttpURLConnection
@@ -17,6 +17,12 @@ fun requestBytes(url: String, limit: Int): ByteArray {
         connection.setRequestProperty("Accept-Encoding", "gzip")
         if (uri.host in listOf("eztvx.to", "eztv.unblockninja.st")) {
             connection.setRequestProperty("Cookie", "layout=def_wlinks")
+        }
+        if (json != null) {
+            connection.instanceFollowRedirects = false
+            connection.doOutput = true
+            connection.setRequestProperty("Content-Type", "application/json")
+            connection.outputStream.use { it.write(json.toByteArray()) }
         }
         val code = connection.responseCode
         check(code == 200) { "HTTP $code" }
