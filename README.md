@@ -8,13 +8,11 @@ Search across torrent indexes, compare releases and open a magnet in your prefer
 
 **Kotlin · macOS · Windows · Linux · Android**
 
-[Get started](#get-started) · [Build from source](#build-from-source) · [How it works](docs/ARCHITECTURE.md) · [Release notes](CHANGELOG.md)
+[Get started](#get-started) · [Screenshots](#screenshots) · [Build from source](#build-from-source) · [How it works](docs/ARCHITECTURE.md) · [Release notes](CHANGELOG.md)
 
 </div>
 
-![Dark desktop search showing separate Magnet and Torrent actions](docs/results.png)
-
-*Desktop preview with sample results. Provider counts and availability vary.*
+![Gentoo Linux results on macOS sorted by upload date, with Magnet and Torrent actions](docs/screenshots/macos-results.webp)
 
 ## Get started
 
@@ -38,11 +36,27 @@ The portable ZIP needs Java 17 or newer with desktop support. Keep the **bin** a
 
 TorrentSearch finds and verifies torrent metadata. Your torrent client handles the transfer of the underlying files. Use it only for material you have permission to access and share.
 
-## Explore the app
+## Screenshots
+
+### Android
+
+| Home | Search results | Bookmarks |
+| :---: | :---: | :---: |
+| [![Centered search bar and recent searches](docs/screenshots/android-home.webp)](docs/screenshots/android-home.webp) | [![Gentoo Linux results with filters and sorting](docs/screenshots/android-results.webp)](docs/screenshots/android-results.webp) | [![Saved Gentoo Linux torrents](docs/screenshots/android-bookmarks.webp)](docs/screenshots/android-bookmarks.webp) |
+
+| General settings | Search settings | Providers |
+| :---: | :---: | :---: |
+| [![Dark mode, pure black and safe mode switches](docs/screenshots/android-general.webp)](docs/screenshots/android-general.webp) | [![Search limits, suggestions and history](docs/screenshots/android-search.webp)](docs/screenshots/android-search.webp) | [![Provider selection and Torznab connection](docs/screenshots/android-providers.webp)](docs/screenshots/android-providers.webp) |
+
+### Desktop
+
+[View the full macOS search screenshot](docs/screenshots/macos-results.webp)
 
 | Search suggestions | Light appearance |
 | --- | --- |
 | ![Suggestions aligned with the search field](docs/autocomplete.png) | ![Bookmarks in the light desktop theme](docs/light.png) |
+
+## Explore the app
 
 - **Search** combines one page from each enabled source. The app includes 25 adapters, including mirrors. BangumiMoe is opt-in. It enables 21 on a fresh installation. If one site fails, other results can still appear.
 - **Categories** let you narrow a search. Choose a category or enable **Seeded only** to narrow the list. A missing seed count is excluded by this filter.
