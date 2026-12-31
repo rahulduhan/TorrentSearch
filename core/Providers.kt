@@ -28,10 +28,11 @@ val validHash = Regex("(?i)(?:[a-f0-9]{40}|[a-z2-7]{32})")
 val explicit = Regex("""(?i)\b(xxx|porn\w*|nsfw|hentai|adult|erotica|18plus)\b|18\+""")
 
 data class Hit(val title: String, val hash: String, val bytes: Long, val seeds: Int, val peers: Int,
-               val day: String, val cat: String, val source: String, val page: String, val file: String = "", val note: String = "") {
+               val day: String, val cat: String, val source: String, val page: String, val file: String = "", val note: String = "", val movieId: Long = 0) {
     fun key() = hash.ifEmpty { page }
     fun valid() = title.isNotBlank() && ((validHash.matches(hash) && hash.any { it != '0' }) || (hash.isEmpty() && source in mirrors && page.startsWith(base(source)))) &&
-        http(page) && (file.isEmpty() || http(file)) && cat in categories && source in sources && day.length<=10 && note.length<=20000
+        (if (source == INDEXER) page.isEmpty() && file.isEmpty() else
+            source in sources && http(page) && (file.isEmpty() || http(file))) && cat in categories && day.length<=10 && note.length<=20000
     fun allowed(safe: Boolean) = !safe || (cat != "Adult" && !explicit.containsMatchIn(title))
     fun magnet() = "magnet:?xt=urn:btih:$hash&dn="+enc(title)
     fun size(): String {
@@ -91,7 +92,8 @@ fun nyaa(body: String): List<Hit> {
     }.filter { it.valid() }
 }
 
-fun search(source: String, q: String, mode: String, category: String): List<Hit> {
+fun search(source: String, q: String, mode: String, category: String, indexer: Indexer? = null): List<Hit> {
+    if (source == INDEXER) return requireNotNull(indexer).find(q, category)
     val top = mode == "Top"
     val latest = mode == "Latest"
     return when (source) {

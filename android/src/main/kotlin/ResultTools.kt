@@ -1,5 +1,7 @@
 package io.github.rahulduhan.torrentsearch
 
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.asImageBitmap
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -15,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
+import java.time.LocalDate
 
 @Composable
 private fun Choice(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -25,6 +28,7 @@ private fun Choice(text: String, checked: Boolean, onChange: (Boolean) -> Unit) 
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ResultFilterChip(model: SearchModel) {
     var open by remember { mutableStateOf(false) }
@@ -32,6 +36,25 @@ fun ResultFilterChip(model: SearchModel) {
     FilterChip(active, onClick = { open = true }, label = { Text(if (active) "Filtered" else "Filters") })
     if (!open) return
     var draft by remember { mutableStateOf(model.refinements) }
+    var choosingDates by remember { mutableStateOf(false) }
+    if (choosingDates) {
+        // Material date picker values represent midnight UTC, independent of the device zone.
+        val state = rememberDateRangePickerState(
+            initialSelectedStartDateMillis = draft.range?.start?.toEpochDay()?.times(86400000L),
+            initialSelectedEndDateMillis = draft.range?.endInclusive?.toEpochDay()?.times(86400000L))
+        DatePickerDialog(onDismissRequest = { choosingDates = false },
+            confirmButton = {
+                TextButton(enabled = state.selectedEndDateMillis != null, onClick = {
+                    val from = LocalDate.ofEpochDay(requireNotNull(state.selectedStartDateMillis) / 86400000L)
+                    val to = LocalDate.ofEpochDay(requireNotNull(state.selectedEndDateMillis) / 86400000L)
+                    draft = draft.copy(uploaded = UploadWindow.ANY, range = from..to)
+                    choosingDates = false
+                }) { Text("Use dates") }
+            }, dismissButton = { TextButton(onClick = { choosingDates = false }) { Text("Cancel") } }) {
+            DateRangePicker(state, modifier = Modifier.weight(1f))
+        }
+        return
+    }
     AlertDialog(
         onDismissRequest = { open = false },
         title = { Text("Filter results") },
@@ -46,11 +69,14 @@ fun ResultFilterChip(model: SearchModel) {
                 Choice("Hide viewed results", draft.hideViewed) { draft = draft.copy(hideViewed = it) }
                 Text("Uploaded", style = MaterialTheme.typography.titleSmall)
                 UploadWindow.entries.forEach { date ->
-                    Row(Modifier.fillMaxWidth().clickable { draft = draft.copy(uploaded = date) }
+                    Row(Modifier.fillMaxWidth().clickable { draft = draft.copy(uploaded = date, range = null) }
                         .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(date == draft.uploaded, null, Modifier.padding(end = 12.dp))
+                        RadioButton(draft.range == null && date == draft.uploaded, null, Modifier.padding(end = 12.dp))
                         Text(date.caption)
                     }
+                }
+                TextButton(onClick = { choosingDates = true }) {
+                    Text(draft.range?.let { "${it.start} – ${it.endInclusive}" } ?: "Choose a date range")
                 }
                 if (model.resultSources.isNotEmpty()) Text("Show results from", style = MaterialTheme.typography.titleSmall)
                 model.resultSources.forEach { name ->
@@ -68,6 +94,10 @@ fun ResultFilterChip(model: SearchModel) {
 @Composable
 fun ResultDetails(model: SearchModel, hit: Hit, onClose: () -> Unit) {
     val context = LocalContext.current
+    var note by remember(hit) { mutableStateOf(hit.note) }
+    var movie by remember(hit) { mutableStateOf<MovieInfo?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     fun send(link: String, share: Boolean) {
         if (share) {
             val intent = Intent(Intent.ACTION_SEND).apply {
@@ -90,15 +120,37 @@ fun ResultDetails(model: SearchModel, hit: Hit, onClose: () -> Unit) {
                         Text(listOf(hit.source, hit.cat, hit.size(), hit.day, hit.swarm())
                             .filter(String::isNotBlank).joinToString("  ·  "))
                         if (hit.hash.isNotEmpty()) Text(hit.hash, style = MaterialTheme.typography.bodySmall)
-                        if (hit.note.isNotBlank()) Text(hit.note)
+                        if (note.isNotBlank()) Text(note)
                     }
                 }
+                if (hit.source == "YTS" && hit.movieId > 0 && movie == null) {
+                    TextButton(enabled = !loading, onClick = {
+                        loading = true
+                        scope.launch {
+                            movie = runCatching { withContext(Dispatchers.IO) { hit.movieInfo() } }.getOrNull()
+                            note = movie?.description ?: "Preview unavailable."
+                            loading = false
+                        }
+                    }) { Text(if (loading) "Loading…" else "Load movie preview") }
+                }
+                movie?.let { if (it.images.isNotEmpty()) MovieGallery(it.images) }
+                if (hit.canLoadDescription()) {
+                    TextButton(enabled = !loading, onClick = {
+                        loading = true
+                        scope.launch {
+                            note = runCatching { withContext(Dispatchers.IO) { hit.description() } }
+                                .getOrDefault("Description unavailable.")
+                            loading = false
+                        }
+                    }) { Text(if (loading) "Loading…" else "Load description") }
+                }
+                if (hit.hash.isNotEmpty()) TextButton(onClick = { send(hit.hash, false); onClose() }) { Text("Copy info hash") }
                 listOf(false, true).forEach { share ->
                     val verb = if (share) "Share" else "Copy"
                     TextButton(onClick = { model.resolve(hit) { send(it.magnet(), share) }; onClose() }) {
                         Text("$verb magnet")
                     }
-                    TextButton(onClick = { send(hit.page, share); onClose() }) { Text("$verb source link") }
+                    if (hit.page.isNotEmpty()) TextButton(onClick = { send(hit.page, share); onClose() }) { Text("$verb source link") }
                 }
             }
         },
@@ -145,5 +197,27 @@ fun LibraryTools(model: SearchModel) {
             TextButton(onClick = { importer.launch(arrayOf("application/json", "text/plain")) }) { Text("Import JSON") }
             TextButton(onClick = { export.launch("Bookmarks.json") }) { Text("Export JSON") }
         }
+    }
+}
+
+@Composable
+private fun MovieGallery(images: List<String>) {
+    var index by remember(images) { mutableIntStateOf(0) }
+    val url = images[index]
+    val photo by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, url) {
+        value = null
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val data = previewBytes(url)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+                require(bounds.outWidth in 1..2400 && bounds.outHeight in 1..2400)
+                BitmapFactory.decodeByteArray(data, 0, data.size)?.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    photo?.let { Image(it, "Movie preview", Modifier.fillMaxWidth().heightIn(max = 240.dp)) }
+    if (images.size > 1) TextButton(onClick = { index = (index + 1) % images.size }) {
+        Text("Next image · ${index + 1}/${images.size}")
     }
 }

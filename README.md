@@ -48,9 +48,27 @@ TorrentSearch finds and verifies torrent metadata. Your torrent client handles t
 - **Latest and Top** support up to 12 and 10 sources respectively. Some sources supply recent listings for both views, which Top ranks by seed count. Choose a category or enable **Seeded only** to narrow the list. A missing seed count is excluded by this filter.
 - **Settings** lets you switch between light and dark mode. The choice persists across launches. Android uses Jetpack Compose with Material 3, expressive shapes and spring motion. macOS uses a custom glass effect drawn in Kotlin. Windows uses restrained surfaces and Segoe UI. Linux uses the system’s logical sans-serif font.
 - **Providers** shows individual results and errors. On Android, find this list inside Settings. Safe mode hides known adult labels and disables both Pirate Bay entries. Unlabelled content can still appear.
-- **Bookmarks** stay on your device. Use **File** on desktop or **Settings → Bookmarks** on Android to transfer JSON between devices. Imports merge with existing bookmarks and skip duplicates.
+- **Bookmarks** stay on your device. Use **File** on desktop or **Settings → Library** on Android to transfer JSON between devices. Imports merge with existing bookmarks and skip duplicates.
 - **Filter results** from the desktop category menu or the Android **Filters** chip. Limit results to specific providers or a calendar period, hide items viewed in this search, or match every search word. For example, `Cafe S02E01` matches `Café.2x01`. Browse and Bookmarks also support filtering by title.
 - **Details** opens when you select a result title. Android can copy or share the source URL or magnet from this panel. Descriptions appear when supplied by the index.
+
+### Search controls
+
+Choose **Filters** for an inclusive upload date range or a calendar preset. Search and Bookmarks remember their sort orders separately. Search settings let you cap the displayed results after filtering and sorting. Choose **Retry failed** to keep the successful results and request only the sources that failed.
+
+On Android, share plain text to TorrentSearch to prepare a query. Tap **Go** to submit it. Quick search focuses the field automatically. General settings include pure black in dark mode and wallpaper colors on Android 12 or newer.
+
+### Connect Jackett or Prowlarr
+
+1. Open **Providers → Torznab** on desktop or **Settings → Providers → Connect indexer** on Android.
+2. Enter your HTTPS Torznab endpoint and API key in separate fields. Choose **Test and connect**.
+3. New searches include the connected indexer. Reconnect after restarting the app.
+
+One custom connection is supported per session. It requires a trusted HTTPS certificate. The API key stays in memory, and the app discards authenticated result links. Only entries with a usable BitTorrent v1 hash appear. For these entries the Torrent button uses the public iTorrents cache, which receives the hash. Use Magnet if you prefer to skip that request.
+
+### Details and previews
+
+Select a title to inspect the file size, swarm counts and info hash. **Load description** requests plain text from supported Nyaa, DMHY, LinuxTracker and 1337x pages. **Load movie preview** requests YTS details and available images on demand. Availability depends on the provider. Turn off in-app details to open the source by default.
 
 ### Desktop shortcuts
 
@@ -71,7 +89,7 @@ Use the arrow keys to move through suggestions, Return to select and Escape to d
 
 Some sites require a second request for a magnet. If a result has no direct torrent URL, the Torrent action requests the info hash from iTorrents. A missing or mismatched file is rejected. A matching hash identifies the metadata and says nothing about the safety of its contents.
 
-The app keeps up to 20 recent searches, bookmarks and preferences in local storage. Turn off **Save new searches to history** to pause recording. Use **History → Clear history** on desktop or **Settings → Clear search history** on Android. There is no account, analytics service or hosted search backend.
+The app keeps up to 20 recent searches, bookmarks and preferences in local storage. Turn off **Save new searches to history** to pause recording. Use **History → Clear history** on desktop or **Settings → Library → Clear search history** on Android. There is no account, analytics service or hosted search backend.
 
 ## Build from source
 

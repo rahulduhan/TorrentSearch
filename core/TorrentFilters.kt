@@ -33,10 +33,11 @@ data class ResultFilters(
     val hideViewed: Boolean = false,
     val uploaded: UploadWindow = UploadWindow.ANY,
     val excluded: Set<String> = emptySet(),
-    val title: String = ""
+    val title: String = "",
+    val range: ClosedRange<LocalDate>? = null
 ) {
     fun predicate(query: String, viewed: Set<String>, today: LocalDate = LocalDate.now()): TorrentFilterPredicate {
-        val dates = uploaded.dates(today)
+        val dates = range ?: uploaded.dates(today)
         val words = if (exact) query else title
         val matches = words.takeIf { it.isNotBlank() }?.let(TorrentFilters::matchesAllWords)
         return { hit ->

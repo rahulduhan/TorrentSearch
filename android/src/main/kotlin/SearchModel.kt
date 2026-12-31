@@ -20,6 +20,16 @@ class SearchModel(app: Application) : AndroidViewModel(app) {
     val reports = mutableStateMapOf<String, String>()
     var settings by mutableStateOf(loadState(file))
         private set
+    var indexer by mutableStateOf<Indexer?>(null)
+    fun changeSort(key: SortBy) {
+        descending = sort != key || !descending
+        sort = key
+        when (section) {
+            "Search" -> update(settings.copy(searchSort = key, searchDescending = descending))
+            "Bookmarks" -> update(settings.copy(savedSort = key, savedDescending = descending))
+        }
+    }
+
     var query by mutableStateOf("")
         private set
     var section by mutableStateOf("Search")
@@ -29,19 +39,20 @@ class SearchModel(app: Application) : AndroidViewModel(app) {
     var suggestions by mutableStateOf(emptyList<String>())
         private set
     var category by mutableStateOf(categories.first())
-    var refinements by mutableStateOf(ResultFilters())
+    var refinements by mutableStateOf(settings.initialFilters("Search"))
     private val viewed = mutableStateMapOf<String, Boolean>()
     fun markViewed(hit: Hit) { viewed[hit.key()] = true }
     val resultSources get() = (if (section == "Bookmarks") settings.saved.map { it.source }
-        else reports.keys.toList()).distinct().sorted()
+        else searchSources(settings, section, indexer)).distinct().sorted()
     var seeded by mutableStateOf(false)
-    var sort by mutableStateOf<SortBy?>(null)
-    var descending by mutableStateOf(true)
+    var sort by mutableStateOf(settings.searchSort)
+    var descending by mutableStateOf(settings.searchDescending)
     var notice by mutableStateOf("")
     val pending get() = reports.values.count { it == "Searching" }
     val rows by derivedStateOf {
         val data = if (section == "Bookmarks") settings.saved else found
-        prepareResults(data, settings.safe, category, seeded, sort, descending, refinements.predicate(submitted, viewed.keys))
+        prepareResults(data, settings.safe, category, seeded, sort, descending, refinements.predicate(submitted, viewed.keys),
+            if (section == "Search") settings.resultLimit else 0)
     }
 
     init { cacheDirectory = app.cacheDir }
@@ -67,12 +78,17 @@ class SearchModel(app: Application) : AndroidViewModel(app) {
         suggestions = emptyList()
     }
 
+    fun sharedDraft(text: String) {
+        navigate("Search")
+        query = text
+    }
+
     fun type(text: String) {
         query = text
         dismissSuggestions()
         val q = text.trim()
         if (q.length < 2) return
-        val local = settings.recent.filter { it.startsWith(q, true) }
+        val local = settings.recentSuggestions().filter { it.startsWith(q, true) }
         fun show(items: List<String>) {
             suggestions = items.distinct().filter { !settings.safe || !explicit.containsMatchIn(it) }.take(5)
         }
@@ -96,11 +112,11 @@ class SearchModel(app: Application) : AndroidViewModel(app) {
         query = ""
         submitted = ""
         category = categories.first()
-        sort = if (page == "Latest") SortBy.UPLOAD else null
-        descending = true
+        sort = settings.initialSort(page)
+        descending = settings.initialDirection(page)
         seeded = false
         viewed.clear()
-        refinements = ResultFilters()
+        refinements = settings.initialFilters(page)
         found.clear()
         reports.clear()
         if (page == "Latest" || page == "Top") runSearch()
@@ -116,23 +132,26 @@ class SearchModel(app: Application) : AndroidViewModel(app) {
         runSearch()
     }
 
-    fun runSearch() {
+    fun runSearch(retryOnly: Boolean = false) {
         stop()
         dismissSuggestions()
-        reports.clear()
-        found.clear()
+        if (!retryOnly) {
+            reports.clear()
+            found.clear()
+        }
         if (section == "Bookmarks" || (section == "Search" && submitted.isEmpty())) return
         val term = submitted
         val mode = section
         val group = category
-        val active = settings.activeSources(mode)
+        val session = indexer
+        val active = searchSources(settings, mode, session).filter { !retryOnly || reports[it]?.startsWith("Failed") == true }
         if (active.isEmpty()) notice = "Enable a provider in Settings."
         // Each child reports independently. Cancellation prevents stale results replacing a newer query.
         searchJob = viewModelScope.launch {
             active.forEach { name ->
                 reports[name] = "Searching"
                 launch {
-                    val response = runCatching { runInterruptible(pool) { search(name, term, mode, group) } }
+                    val response = runCatching { runInterruptible(pool) { search(name, term, mode, group, session) } }
                     ensureActive()
                     response.onSuccess {
                         found.addAll(it)

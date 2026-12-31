@@ -73,6 +73,7 @@ fun Window.changeAppearance() {
     stop()
     applyTheme(state.darkMode)
     val next = Window(file)
+    next.indexer = indexer
     next.mode = mode
     next.term = term
     next.query.text = query.text

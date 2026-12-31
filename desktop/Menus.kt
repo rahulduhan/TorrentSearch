@@ -46,6 +46,7 @@ fun Window.menus() = JMenuBar().apply {
 
 fun Window.more(w: Window) {
     val menu = JPopupMenu()
+    menu.entry("Torznab…") { connectIndexer() }
     menu.entry("Providers…") { providers() }
     menu.entry("Import bookmarks…") { transfer(true) }
     menu.entry("Export bookmarks…") { transfer(false) }
@@ -106,6 +107,8 @@ fun Window.providers() {
     val frame = panel(BorderLayout(0, 9))
     frame.add(JScrollPane(grid).apply { preferredSize = Dimension(530, 405); verticalScrollBar.unitIncrement = 28 }); frame.add(row(Pill("All") { choices.values.filter { it.isEnabled }.forEach { it.isSelected = true } },
         Pill("None") { choices.values.forEach { it.isSelected = false } },
+        Pill("Defaults") { choices.forEach { (name, box) -> box.isSelected = name in State().enabled } },
+        Pill("Torznab…") { connectIndexer() },
         Pill("Directory") { browseUrl("https://unblockninja.st/") }), BorderLayout.SOUTH)
     if (JOptionPane.showConfirmDialog(this, frame, "Search providers", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == 0) {
         state.enabled = choices.filterValues { it.isSelected }.keys.toList(); save()
@@ -117,23 +120,44 @@ fun Window.settings() {
     val theme = JCheckBox("Dark mode", state.darkMode)
     val safe = JCheckBox("Safe mode", state.safe)
     val google = JCheckBox("Google autocomplete", state.google)
-    val grid = JPanel(GridLayout(0, 1, 0, 5))
+    val tabs = JTabbedPane()
+    fun section(title: String) = panel(GridLayout(0, 1, 0, 6)).apply {
+        border = javax.swing.border.EmptyBorder(16, 18, 16, 18)
+        tabs.addTab(title, this)
+    }
+    val grid = section("General")
+    val preferences = section("Search")
+    val recent = JCheckBox("Show recent searches and local suggestions", state.showRecent)
+    val exact = JCheckBox("Match all words by default", state.defaultExact)
+    val details = JCheckBox("Open details in the app", state.inAppDetails)
+    val limit = JComboBox(limits.map(::limitLabel).toTypedArray())
+    limit.selectedIndex = limits.indexOf(state.resultLimit).coerceAtLeast(0)
+    preferences.add(exact)
+    preferences.add(row(label("Show up to"), limit))
+    preferences.add(label("Search and Bookmarks remember their own sort order.", 13, false, dim))
+    grid.add(details)
     grid.add(theme)
     grid.add(safe)
     grid.add(label("Hides known adult labels and both Pirate Bay sources.", 13, false, dim))
     val remember = JCheckBox("Save new searches to history", state.rememberHistory)
-    grid.add(remember)
-    grid.add(google)
-    grid.add(label("Sends partial searches to Google. Turn off for local history only.", 13, false, dim))
+    preferences.add(remember)
+    preferences.add(recent)
+    preferences.add(google)
+    preferences.add(label("Sends partial searches to Google. Turn off for local history only.", 13, false, dim))
     grid.add(label("Magnet links", 14, true))
     grid.add(label("Opens with the default magnet app on your system.", 13, false, dim))
-    if (JOptionPane.showConfirmDialog(this, grid, "Settings", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == 0) {
+    if (JOptionPane.showConfirmDialog(this, tabs, "Settings", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == 0) {
         val themeChanged = state.darkMode != theme.isSelected
         state.darkMode = theme.isSelected
         val changed = state.safe != safe.isSelected
         state.safe = safe.isSelected
         state.rememberHistory = remember.isSelected
         state.google = google.isSelected
+        state.showRecent = recent.isSelected
+        if (mode == "Search" && state.defaultExact != exact.isSelected) refinements = refinements.copy(exact = exact.isSelected)
+        state.defaultExact = exact.isSelected
+        state.inAppDetails = details.isSelected
+        state.resultLimit = limits[limit.selectedIndex]
         suggestions.hideList()
         save()
         if (changed) switch("Search") else refresh()
@@ -158,6 +182,7 @@ fun Window.transfer(importing: Boolean) {
 
 fun Window.refine() {
     val current = refinements
+    val alive = JCheckBox("Seeded only", seeded)
     val options = JPanel(GridLayout(0, 1, 0, 4))
     val exact = JCheckBox("Match all search words", current.exact)
     val title = JTextField(current.title, 22)
@@ -167,11 +192,28 @@ fun Window.refine() {
     }
     val hide = JCheckBox("Hide viewed results", current.hideViewed)
     options.add(hide)
+    options.add(alive)
     options.add(JLabel("Uploaded"))
-    val dates = JComboBox(UploadWindow.entries.map { it.caption }.toTypedArray())
-    dates.selectedIndex = current.uploaded.ordinal
+    val dates = JComboBox((UploadWindow.entries.map { it.caption } + "Custom range").toTypedArray())
+    dates.selectedIndex = if (current.range == null) current.uploaded.ordinal else dates.itemCount - 1
     options.add(dates)
-    val names = if (mode == "Bookmarks") state.saved.map { it.source } else state.activeSources(mode)
+    fun dateField(day: java.time.LocalDate) = JSpinner(SpinnerDateModel()).apply {
+        editor = JSpinner.DateEditor(this, "yyyy-MM-dd")
+        value = java.sql.Date.valueOf(day)
+    }
+    val today = java.time.LocalDate.now()
+    val start = dateField(current.range?.start ?: today.minusDays(7))
+    val end = dateField(current.range?.endInclusive ?: today)
+    val period = row(start, label("to"), end)
+    fun showPeriod() {
+        val custom = dates.selectedIndex == dates.itemCount - 1
+        start.isEnabled = custom
+        end.isEnabled = custom
+    }
+    dates.addActionListener { showPeriod() }
+    showPeriod()
+    options.add(period)
+    val names = if (mode == "Bookmarks") state.saved.map { it.source } else searchSources(state, mode, indexer)
     val list = JPanel(GridLayout(0, 1))
     val choices = names.distinct().sorted().associateWith { name ->
         JCheckBox(name, name !in current.excluded).also { list.add(it) }
@@ -182,10 +224,19 @@ fun Window.refine() {
         options.add(JLabel("Show results from"))
         content.add(JScrollPane(list).apply { preferredSize = Dimension(310, 160) })
     }
-    if (JOptionPane.showConfirmDialog(this, content, "Filter results",
+    while (JOptionPane.showConfirmDialog(this, content, "Filter results",
             JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
-        refinements = ResultFilters(exact.isSelected, hide.isSelected, UploadWindow.entries[dates.selectedIndex],
-            choices.filterValues { !it.isSelected }.keys.toSet(), title.text.trim())
+        val preset = UploadWindow.entries.getOrNull(dates.selectedIndex)
+        fun day(spinner: JSpinner) = java.sql.Date((spinner.value as java.util.Date).time).toLocalDate()
+        val range = if (preset == null) day(start)..day(end) else null
+        if (range != null && range.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Choose an end date on or after the start date.")
+            continue
+        }
+        seeded = alive.isSelected
+        refinements = ResultFilters(exact.isSelected, hide.isSelected, preset ?: UploadWindow.ANY,
+            choices.filterValues { !it.isSelected }.keys.toSet(), title.text.trim(), range)
         refresh(true)
+        break
     }
 }

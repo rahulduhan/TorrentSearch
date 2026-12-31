@@ -11,6 +11,10 @@ Start with [Search.kt](../core/Search.kt). It contains the rules used by both in
 5. **Build the list.** prepareResults filters rows, groups them by info hash or unresolved page URL and prefers a row that contains the selected sort field. [Sorting.kt](../core/Sorting.kt) keeps missing values last. Zero peers is a known count. Minus one means unknown.
 6. **Hand off the result.** A mirror may need a details request to resolve a magnet. [Platform.kt](../desktop/Platform.kt) opens links through the desktop environment. Android uses an ACTION_VIEW intent. Neither frontend selects a particular client.
 
+## Optional indexer and details
+
+[Indexer.kt](../core/Indexer.kt) checks the capabilities endpoint before adding an in-memory search source. The app snapshots this connection for each search. Bookmarks store the name, hash and public metadata without authenticated URLs. [Details.kt](../core/Details.kt) restricts optional requests to known HTTPS providers. Movie previews require matching IDs and hashes, and the two frontends bound image dimensions before decoding.
+
 ## Result filters
 
 [ProviderCategories.kt](../core/ProviderCategories.kt) translates site-specific category IDs into shared labels. [TorrentFilters.kt](../core/TorrentFilters.kt) builds the title matcher once per filter pass. The provider and date checks run before duplicate removal so a matching copy can survive when another source is hidden. Viewed IDs stay in memory for the current search. The two interfaces use the same JSON bookmark reader, which validates the complete import before merging it.

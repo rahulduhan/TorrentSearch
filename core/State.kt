@@ -17,7 +17,18 @@ data class State(
     var google: Boolean = true,
     var version: Int = 3,
     var darkMode: Boolean = true,
-    var rememberHistory: Boolean = true
+    var rememberHistory: Boolean = true,
+    var showRecent: Boolean = true,
+    var quickSearch: Boolean = false,
+    var dynamicColors: Boolean = false,
+    var pureBlack: Boolean = false,
+    var inAppDetails: Boolean = true,
+    var defaultExact: Boolean = false,
+    var resultLimit: Int = 0,
+    var searchSort: SortBy? = null,
+    var savedSort: SortBy? = null,
+    var searchDescending: Boolean = true,
+    var savedDescending: Boolean = true
 )
 
 fun readHits(file: File): List<Hit> = file.inputStream().use { readHits(it) }

@@ -18,6 +18,9 @@ val actions = workers(3)
 
 class Window(val file: File): JPanel(BorderLayout(28, 0)) {
     val state = loadState(file)
+    var indexer: Indexer? = null
+    val refineButton = Pill("Filters", "Settings") { refine() }
+    val retry = Pill("Retry failed") { runSearch(retryOnly = true) }
     val query = SearchField()
     val suggestions = Suggestions(this)
     val nav = mutableMapOf<String, Pill>()
@@ -45,6 +48,16 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
     fun sortBy(by: SortBy) {
         descending = if (order == by)!descending else true
         order = by
+        if (mode == "Search" || mode == "Bookmarks") {
+            if (mode == "Search") {
+                state.searchSort = order
+                state.searchDescending = descending
+            } else {
+                state.savedSort = order
+                state.savedDescending = descending
+            }
+            save()
+        }
         refresh(resetScroll = true)
     }
     var visibleHits = listOf<Hit>()
@@ -103,11 +116,14 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
         go.preferredSize = Dimension(38, 38)
         go.toolTipText = "Search or stop"
         val bar = panel().apply {
-            add(heading); add(row(filter, *sorts.values.toTypedArray(), Pill("", "More") { more(this@Window) }), BorderLayout.EAST)
+            add(heading); add(row(filter, refineButton, *sorts.values.toTypedArray(), Pill("", "More") { more(this@Window) }), BorderLayout.EAST)
         }
         page.add(bar, BorderLayout.NORTH)
         page.add(body)
-        page.add(status, BorderLayout.SOUTH)
+        page.add(panel().apply {
+            add(status)
+            add(retry, BorderLayout.EAST)
+        }, BorderLayout.SOUTH)
         val content = panel().apply {
             border = EmptyBorder(13, 0, 5, 0)
             add(SearchArea(this@Window, page))
@@ -146,19 +162,19 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
         found.clear()
         category = categories.first()
         seeded = false
-        refinements = ResultFilters()
+        refinements = state.initialFilters(s)
         viewed.clear()
-        order = if (s == "Latest") SortBy.UPLOAD else null
-        descending = true
+        order = state.initialSort(s)
+        descending = state.initialDirection(s)
         query.text = ""
         if (s == "Latest" || s == "Top") runSearch() else refresh()
         if (s == "Search") query.requestFocusInWindow()
     }
     fun submit(text: String = query.text.trim()) {
         if (text.isBlank()) { switch("Search"); return }
-        if (mode != "Search") { order = null; descending = true }
+        if (mode != "Search") { order = state.searchSort; descending = state.searchDescending }
         stop()
-        if (mode != "Search") refinements = ResultFilters()
+        if (mode != "Search") refinements = state.initialFilters("Search")
         if (term != text) viewed.clear()
         mode = "Search"
         term = text
@@ -168,19 +184,22 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
         save()
         runSearch()
     }
-    fun runSearch() {
-        found.clear()
-        reports.clear()
+    fun runSearch(retryOnly: Boolean = false) {
+        if (!retryOnly) {
+            found.clear()
+            reports.clear()
+        }
         val ticket = generation
         val q = term
         val group = category
         val section = mode
-        val active = state.activeSources(mode)
+        val session = indexer
+        val active = searchSources(state, mode, session).filter { !retryOnly || reports[it]?.startsWith("Failed") == true }
         pending = active.size
         for (name in active) {
             reports[name] = "Searching"
             jobs += network.submit {
-                val result = runCatching { search(name, q, section, group) }
+                val result = runCatching { search(name, q, section, group, session) }
                 later {
                     if (ticket != generation) return@later
                     result.onSuccess { hits ->
@@ -199,22 +218,25 @@ class Window(val file: File): JPanel(BorderLayout(28, 0)) {
         heading.text = if (mode == "Search" && !start)"Results" else mode
         nav.forEach { (s, b) -> b.isSelected = s == mode; b.foreground = if (s == mode) foregroundInk else dim }
         updateGo()
-        filter.text = category+(if (seeded || refinements != ResultFilters())" •" else "")
+        filter.text = category
+        refineButton.isSelected = seeded || refinements != ResultFilters()
+        refineButton.foreground = if (refineButton.isSelected) blue else foregroundInk
         sorts.forEach { (by, b) ->
             b.isSelected = by == order
             b.text = by.caption+if (!b.isSelected)"" else if (descending)"  ↓" else "  ↑"
             b.foreground = if (b.isSelected) blue else foregroundInk
             b.toolTipText = "Sort by "+by.caption.lowercase()+" • click again to reverse"
         }
-        providerCount.text = "${enabled().size} providers enabled"
+        providerCount.text = "${searchSources(state, "Search", indexer).size} providers enabled"
         val data = if (mode == "Bookmarks") state.saved else found
-        val rows = prepareResults(data, state.safe, category, seeded, order, descending, refinements.predicate(term, viewed))
+        val rows = prepareResults(data, state.safe, category, seeded, order, descending, refinements.predicate(term, viewed), if (mode == "Search") state.resultLimit else 0)
         visibleHits = rows
         val failed = reports.values.count { it.startsWith("Failed") }
+        retry.isVisible = pending == 0 && failed > 0
         status.text = when {
             start -> if (state.google)"Google suggestions on   ·   $findShortcut to search" else "Local suggestions   ·   $findShortcut to search"
             mode == "Bookmarks" -> "${rows.size} saved"
-            else -> "${rows.size} results    ·    ${reports.size-pending} of ${reports.size} providers finished"+if (failed>0)"    ·    $failed failed — see Providers" else ""
+            else -> "${rows.size} results    ·    ${reports.size-pending} of ${reports.size} providers finished"+if (failed>0)"    ·    $failed failed" else ""
         }
         val offset = if (resetScroll)0 else (body.components.firstOrNull() as? JScrollPane)?.verticalScrollBar?.value ?: 0
         body.removeAll()

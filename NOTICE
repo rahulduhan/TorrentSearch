@@ -1,7 +1,7 @@
 TorrentSearch 1.0.0
 An independent cross-platform adaptation of Prajwal Chapagain's TorrentSearch.
 https://github.com/prajwalch/TorrentSearch
-The original icon, adapted TorrentFilters, query handling and provider logic are used under the MIT license in LICENSE.
+The original icon, adapted TorrentFilters, query handling, Torznab integration, detail selectors and provider logic are used under the MIT license in LICENSE.
 
 Kotlin, Kotlin coroutines, AndroidX, Compose and Gson are distributed under the Apache License 2.0.
 See Apache-2.0.txt. Third-party components retain their own terms.

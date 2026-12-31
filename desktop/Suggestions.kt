@@ -146,13 +146,13 @@ class Suggestions(private val w: Window): JPanel(GridLayout(0, 1)) {
         selected = -1
         if (!field.hasFocus() || field.text.trim().length<2) { hideList(); return }
         val q = field.text.trim()
-        display(w.state.recent.filter { it.startsWith(q, true) }+values.filter { it.startsWith(q, true) })
+        display(w.state.recentSuggestions().filter { it.startsWith(q, true) }+values.filter { it.startsWith(q, true) })
         if (w.state.google) timer.restart()
     }
     private fun request() {
         val q = field.text.trim()
         val id = version
-        val local = w.state.recent.filter { it.startsWith(q, true) }
+        val local = w.state.recentSuggestions().filter { it.startsWith(q, true) }
         job = actions.submit {
             runCatching { suggestionsFor(q) }
                 .onSuccess { items -> later { if (id == version && field.hasFocus()) display(local+items) } }

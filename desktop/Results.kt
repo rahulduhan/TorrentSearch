@@ -32,7 +32,7 @@ fun Window.emptyView(start: Boolean): JPanel {
     center(label(caption, 15, false, dim), 24)
     if (start) {
         val chips = panel(FlowLayout(FlowLayout.CENTER, 8, 0))
-        for (s in state.recent.filter { it.length<22 }.plus(listOf("Ubuntu", "Debian", "Blender")).distinct().take(3)) {
+        for (s in state.recentSuggestions().filter { it.length<22 }.plus(listOf("Ubuntu", "Debian", "Blender")).distinct().take(3)) {
             chips.add(Pill(s) { submit(s) })
         }
         center(chips)
@@ -50,11 +50,26 @@ fun Window.results(): JScrollPane {
         item.border = EmptyBorder(13, 17, 13, 10)
         val info = panel(GridLayout(2, 1, 0, 3))
         info.add(label(h.title, 15, true))
-        val metadata = listOf(h.source, if (h.cat == "Adult") "NSFW" else h.cat, h.size(), h.day, if (h.seeds>=0)"${h.seeds} seeds" else "", if (h.peers>=0)"${h.peers} peers" else "").filter(String::isNotEmpty)
-        info.add(label(metadata.joinToString("   ·   "), 13, false, dim))
+        val metadata = listOf(if (h.cat == "Adult") "NSFW" else h.cat, h.size(), h.day)
+            .filter(String::isNotEmpty).joinToString("   ·   ")
+        val metadataRow = panel(BorderLayout(10, 0))
+        metadataRow.add(label(h.source, 13, true, blue), BorderLayout.WEST)
+        metadataRow.add(label(metadata, 13, false, dim))
+        if (h.swarm().isNotEmpty()) {
+            val tone = if (h.seeds > 0) {
+                if (night) Color(0x8ADCC1) else Color(0x10654E)
+            } else dim
+            metadataRow.add(label(h.swarm(), 13, false, tone).apply {
+                border = EmptyBorder(0, 0, 0, 8)
+            }, BorderLayout.EAST)
+        }
+        info.add(metadataRow)
         info.cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         info.addMouseListener(object: MouseAdapter() {
-            override fun mouseClicked(e: MouseEvent) { details(h) }
+            override fun mouseClicked(e: MouseEvent) {
+                if (state.inAppDetails || h.page.isBlank()) details(h)
+                else { markViewed(h); browseUrl(h.page) }
+            }
         })
         item.add(info)
         val saved = state.saved.any { it.key() == h.key() }
@@ -69,10 +84,10 @@ fun Window.results(): JScrollPane {
         file.toolTipText = if (h.file.isBlank())"Save .torrent to Downloads • iTorrents cache if needed" else "Save .torrent to Downloads"
         val menu = JPopupMenu()
         menu.entry("Details") { details(h) }
-        menu.entry("Open source") { browseUrl(h.page) }
+        if (h.page.isNotBlank()) menu.entry("Open source") { browseUrl(h.page) }
         menu.entry("Copy magnet") { action(h, "Copy magnet") }
         menu.entry("Copy torrent link") { action(h, "Copy torrent link") }
-        menu.entry("Copy source link") { copy(h.page) }
+        if (h.page.isNotBlank()) menu.entry("Copy source link") { copy(h.page) }
         val more = Pill("", "More", "quiet") {}
         more.addActionListener { menu.show(more, -130, more.height) }
         item.componentPopupMenu = menu
@@ -95,19 +110,5 @@ fun Window.results(): JScrollPane {
                 override fun createIncreaseButton(i: Int) = createDecreaseButton(i)
             })
         }
-    }
-}
-
-fun Window.details(h: Hit) {
-    markViewed(h)
-    val text = JTextArea(listOf(h.title, h.source+"   ·   "+h.cat+"   ·   "+h.size(), h.day, h.swarm(), h.hash, h.note).filter { it.isNotEmpty() }.joinToString("\n\n"), 12, 40)
-    text.isEditable = false
-    text.lineWrap = true
-    text.wrapStyleWord = true
-    text.caretPosition = 0
-    when (JOptionPane.showOptionDialog(this, JScrollPane(text), "Details", 0, -1, null, arrayOf("Magnet", "Torrent", "Open source", "Close"), "Close")) {
-        0 -> action(h, "Magnet")
-        1 -> action(h, "Torrent")
-        2 -> browseUrl(h.page)
     }
 }

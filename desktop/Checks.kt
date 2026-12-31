@@ -48,6 +48,7 @@ fun extraTests() {
     } finally { old.delete() }
     revisionTests()
     upstreamTests()
+    integrationTests()
     check(parseSuggestions("""["ub",["ubuntu","ubuntu linux"]]""").first() == "ubuntu")
     check(csv("""{"torrents":[{"name":"Test","infohash":"$hash1"}]}""").size == 1)
     check(knaben("""{"hits":[{"title":"Test","magnetUrl":"magnet:?xt=urn:btih:$hash1"}]}""").size == 1)
@@ -105,6 +106,18 @@ fun smokeTest(w: Window) {
     w.toggle(h)
     w.sorts.getValue(SortBy.PEERS).doClick()
     capture("results")
+    val detail = w.inspector(h.copy(note = "A freely distributable Linux installation image.", seeds = 18, peers = 7))
+    detail.setSize(555, 380)
+    layoutAll(detail)
+    layoutAll(detail)
+    val render = BufferedImage(555, 380, BufferedImage.TYPE_INT_RGB)
+    render.createGraphics().apply {
+        color = surfaceColor
+        fillRect(0, 0, 555, 380)
+        detail.printAll(this)
+        dispose()
+    }
+    ImageIO.write(render, "png", File("details.png"))
     w.switch("Bookmarks")
     check(w.visibleHits == listOf(h))
     check(gson.fromJson(w.file.readText(), State::class.java).saved == listOf(h))
@@ -185,4 +198,45 @@ fun upstreamTests() {
     check(runCatching { readHits("[{}]".byteInputStream()) }.isFailure)
     check(providerFailure(java.net.SocketTimeoutException()).contains("Timed out"))
     println("Passed title, episode, calendar, viewed, provider, browse and bookmark import checks")
+}
+
+fun integrationTests() {
+    val indexer = Indexer("https://example.test/indexer/", "private-key")
+    check(indexer.endpoint == "https://example.test/indexer/api")
+    check(runCatching { Indexer("http://example.test", "") }.isFailure)
+    check(runCatching { Indexer("https://example.test/api?apikey=secret", "") }.isFailure)
+    val rss = """<rss xmlns:torznab="urn:torznab"><channel><item>
+        <title>Example</title><size>1073741824</size><category>5000</category>
+        <link>https://example.test/file?apikey=private-key</link>
+        <pubDate>Thu, 1 Jan 2026 01:00:00 +0000</pubDate>
+        <torznab:attr name="category" value="5070"/>
+        <torznab:attr name="seeders" value="4"/>
+        <torznab:attr name="infohash" value="$hash1"/>
+        </item><item><title>Missing hash</title></item></channel></rss>"""
+    val hit = indexer.parse(rss).single()
+    check(hit.cat == "Anime" && hit.seeds == 4 && hit.day == "2026-01-01")
+    check(!gson.toJson(hit).contains("private-key") && hit.page.isBlank())
+    check(indexer.parse(rss.replace("5070", "6010")).single().allowed(true).not())
+    check(indexer.parse(rss.replace("infohash", "magneturl").replace(hash1, "magnet:?xt=urn:btih:$hash1")).single().hash == hash1)
+    check(runCatching { indexer.parse("<error code='100'/>") }.isFailure)
+    check(searchSources(State(), "Latest", indexer).none { it == INDEXER })
+    check(searchSources(State(), "Search", indexer).last() == INDEXER)
+    val day = java.time.LocalDate.parse(hit.day)
+    val accept = ResultFilters(range = day..day).predicate("", emptySet())
+    check(accept(hit) && !accept(hit.copy(day = "2025-12-31")))
+    check(prepareResults(listOf(hit, hit.copy(hash = "b".repeat(40), peers = 8)), true,
+        categories.first(), false, SortBy.PEERS, true, limit = 1).single().peers == 8)
+    val nyaa = hit.copy(source = "Nyaa", page = "https://nyaa.si/view/123")
+    check(nyaa.canLoadDescription() && !nyaa.copy(page = "https://nyaa.si.example.test/").canLoadDescription())
+    check(nyaa.extractDescription("<div id='torrent-description'>Test<script>bad</script></div>") == "Test")
+    val movie = hit.copy(source = "YTS", movieId = 42)
+    val body = """{"data":{"movie":{"id":42,"torrents":[{"hash":"$hash1"}],"description_full":"Sample",
+        "medium_cover_image":"https://yts.bz/assets/images/movies/demo/cover.jpg",
+        "medium_screenshot_image1":"https://untrusted.example/image.jpg"}}}"""
+    check(movie.parseMovie(body).images.size == 1)
+    check(runCatching { movie.copy(movieId = 43).parseMovie(body) }.isFailure)
+    val old = gson.fromJson("""{"saved":[],"recent":["Linux"]}""", State::class.java)
+    check(old.inAppDetails && old.recentSuggestions().size == 1 && old.resultLimit == 0)
+    check(old.copy(showRecent = false).recentSuggestions().isEmpty())
+    println("Passed Torznab, date range, result cap, description and preferences checks")
 }

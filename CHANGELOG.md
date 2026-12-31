@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added session-only Torznab, connection testing and retries for failed providers.
+- Added custom upload dates, separate sort preferences, result limits and richer detail panels.
+- Added Android share-in, wallpaper colors, pure black and grouped settings.
+
 - Added title, provider, viewed and calendar filters from the original project.
 - Expanded browsing, added optional BangumiMoe and improved category detection.
 - Added Android result details, sharing, provider search and desktop-compatible bookmark transfers.

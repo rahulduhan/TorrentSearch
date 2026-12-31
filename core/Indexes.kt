@@ -51,7 +51,7 @@ fun yts(body: String): List<Hit> {
             val r = it.asJsonObject
             val title = listOf(m.str("title_long"), r.str("quality"), r.str("type")).joinToString("  ").trim()
             Hit(title, r.str("hash").lowercase(), r.bytes("size_bytes"), r.number("seeds"), r.number("peers"),
-                date(r.str("date_uploaded_unix")), "Movies", "YTS", m.str("url"), r.str("url"))
+                date(r.str("date_uploaded_unix")), "Movies", "YTS", m.str("url"), r.str("url"), m.str("summary").take(8000), m.bytes("id").coerceAtLeast(0))
         }
     }.filter(Hit::valid)
 }

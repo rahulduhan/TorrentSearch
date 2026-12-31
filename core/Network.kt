@@ -6,11 +6,12 @@ import java.net.URI
 import java.util.zip.GZIPInputStream
 
 // Both platforms use the same bounded reader. Limit the decoded size, even for gzip.
-fun requestBytes(url: String, limit: Int, json: String? = null): ByteArray {
+fun requestBytes(url: String, limit: Int, json: String? = null, follow: Boolean = true): ByteArray {
     require(http(url))
     val uri = URI(url)
     val connection = uri.toURL().openConnection() as HttpURLConnection
     try {
+        connection.instanceFollowRedirects = follow
         connection.connectTimeout = 9_000
         connection.readTimeout = 20_000
         connection.setRequestProperty("User-Agent", "TorrentSearch/1.0")

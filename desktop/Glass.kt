@@ -162,7 +162,7 @@ class Lens: JComponent() {
 fun applyTheme(dark: Boolean) {
     night = dark
     val bg = surfaceColor
-    for (type in listOf("Panel", "Label", "List", "TextArea", "Button", "CheckBox", "Menu", "PopupMenu", "MenuItem", "CheckBoxMenuItem", "MenuBar", "OptionPane", "ScrollPane", "Viewport", "ToolTip", "TextField")) {
+    for (type in listOf("Panel", "Label", "List", "TextArea", "Button", "CheckBox", "Menu", "PopupMenu", "MenuItem", "CheckBoxMenuItem", "MenuBar", "OptionPane", "ScrollPane", "Viewport", "ToolTip", "TextField", "ComboBox", "PasswordField", "TabbedPane")) {
         UIManager.put("$type.background", bg)
         UIManager.put("$type.foreground", foregroundInk)
         UIManager.put("$type.font", face(14))
